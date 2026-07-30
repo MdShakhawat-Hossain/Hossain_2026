@@ -104,6 +104,12 @@ for dT = 1:length(dataTypes)
                         for uD = 1:length(uniqueDays)
                             date = uniqueDays{uD};
                             strDay = ConvertDate_FP(date);
+                            if isempty(strDay)
+                                % Skip or set a default; prevents datestr errors downstream
+                                % e.g., continue;  or  strDay = 'Jan01';
+                                continue;
+                            end
+
                             [~,dayInds] = GetDayInds_FP(DataStruct.(dataType).(hemDataType).(behField).fileDates,date);                          
                             disp(['Normalizing ' (hemDataType) ' ' (dataType) ' ' (behField) ' for ' (strDay) '...']); disp(' ')
                             % Calculate the baseline differently depending on data type

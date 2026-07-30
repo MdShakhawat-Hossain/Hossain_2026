@@ -36,7 +36,7 @@ curDir = cd;
 dirBreaks = strfind(curDir,'\');
 curFolder = curDir(dirBreaks(end) + 1:end);
 stimulationType = 'pulse';%input('Input stimulation type (single or pulse): ','s'); disp(' ')
-dataTypes = {'CBV','GFP','Isos','cortical_LH','EMG','Pupil'};%,'binWhiskerAngle','binForceSensor'}; %'cortical_RH','hippocampus', ,'cortical_RH'
+dataTypes = {'CBV','GFP','Isos','cortical_LH','EMG','Pupil','binWhiskerAngle','binForceSensor'}; %'cortical_RH','hippocampus', ,'cortical_RH'
 neuralDataTypes = {'cortical_LH'}; %,'hippocampus' ,'cortical_RH'
 basefile = ([animalID '_RestingBaselines.mat']);
 %% is it bilateral ECoG or unilateral
@@ -46,15 +46,15 @@ disp('Analyzing Block [1] Categorizing data.'); disp(' ')
 for a = 1:size(procDataFileIDs,1)
     procDataFileID = procDataFileIDs(a,:);
     disp(['Analyzing file ' num2str(a) ' of ' num2str(size(procDataFileIDs,1)) '...']); disp(' ')
-    CategorizeData_FP(procDataFileID,stimulationType)
+    % CategorizeData_FP(procDataFileID,stimulationType)
 end
 clc;
 %% BLOCK PURPOSE: [2] Create RestData data structure
 disp('Analyzing Block [2] Create RestData struct for CBV and neural data.'); disp(' ')
 [RestData] = ExtractRestingData_FP_GRABNE(procDataFileIDs,dataTypes);
 %% BLOCK PURPOSE: [8] Create the EventData structure for CBV and neural data
-% disp('Analyzing Block [3] Create EventData struct for CBV and neural data.'); disp(' ')
-% [EventData] = ExtractEventTriggeredData_FP_GRABNE(procDataFileIDs,dataTypes);
+disp('Analyzing Block [3] Create EventData struct for CBV and neural data.'); disp(' ')
+[EventData] = ExtractEventTriggeredData_FP_GRABNE(procDataFileIDs,dataTypes);
 %% BLOCK PURPOSE: [3] Analyze the spectrogram for each session.
 disp('Analyzing Block [3] Analyzing the spectrogram for each file.'); disp(' ')
 CreateTrialSpectrograms_GRABNE(rawDataFileIDs,neuralDataTypes);

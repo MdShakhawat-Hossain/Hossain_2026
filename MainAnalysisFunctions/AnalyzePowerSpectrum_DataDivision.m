@@ -164,7 +164,7 @@ for aa = 1:length(dataTypes)
             load(procDataFileID,'-mat')
             DataSize = 10*60*ProcData.notes.dsFs; % 15 minutes X 60 secs X 30 Hz;
                 % only run on files with good pupil measurement
-                if strcmp(ProcData.data.Pupil.diameterCheck,'y') == true
+                % if strcmp(ProcData.data.Pupil.diameterCheck,'y') == true
                     try
                         puffs = ProcData.data.stimulations.LPadSol;
                     catch
@@ -192,7 +192,7 @@ for aa = 1:length(dataTypes)
                                end
                             end
                         end
-                end
+                % end
       end
       % calculate the power spectra
     if isempty(awakeData) == false
@@ -238,7 +238,7 @@ for aa = 1:length(dataTypes)
             load(procDataFileID,'-mat')
             DataSize = 10*60*ProcData.notes.dsFs; % 10 minutes X 60 secs X 30 Hz;
                 % only run on files with good pupil measurement
-                if strcmp(ProcData.data.Pupil.diameterCheck,'y') == true
+                % if strcmp(ProcData.data.Pupil.diameterCheck,'y') == true
                     try
                         puffs = ProcData.data.stimulations.LPadSol;
                     catch
@@ -266,7 +266,7 @@ for aa = 1:length(dataTypes)
                                end
                             end
                         end
-                end
+                % end
        end
 
     % calculate the power spectra
@@ -305,7 +305,7 @@ for aa = 1:length(dataTypes)
 
             DataSize = 10*60*ProcData.notes.dsFs; % 15 minutes X 60 secs X 30 Hz;
             % only run on files with good pupil measurement
-            if strcmp(ProcData.data.Pupil.diameterCheck,'y') == true
+            % if strcmp(ProcData.data.Pupil.diameterCheck,'y') == true
                 try
                     puffs = ProcData.data.stimulations.LPadSol;
                 catch
@@ -330,7 +330,7 @@ for aa = 1:length(dataTypes)
                             end
                        end
                    end
-           end 
+           % end 
     end
 
     % calculate the power spectra

@@ -30,23 +30,27 @@ cd(trainingDirectory)
 procDataFileStruct = dir('*_ProcData.mat');
 procDataFiles = {procDataFileStruct.name}';
 procDataFileIDs = char(procDataFiles);
-%% is it bilateral ECoG or unilateral
-Bilateral = input('Is the ECoG bilateral: (y/n):  ','s'); disp(' '); % select which figure to plot 
-%%
+% is it bilateral ECoG or unilateral
+Bilateral = 'n';% input('Is the ECoG bilateral: (y/n):  ','s'); disp(' '); % select which figure to plot 
+
 % measure length of the matrix based on the length of the data
 load(procDataFileIDs(1,:))
 trialDuration = ProcData.notes.trialDuration_sec;
 BinSize = 5; % 5 seconds bins
 NBins = trialDuration/BinSize; % duration divided by 5 seconds
-%%
-% add sleep parameters (each behavior we care about during sleep)
+%% add sleep parameters (each behavior we care about during sleep)
 AddSleepParameters_FP_GRABNE_SingleFiber(procDataFileIDs,RestingBaselines,baselineType,NBins)
-% create a table of values for sleep scoring model
+%% create a table of values for sleep scoring model
 CreateModelDataSet_FP_GRABNE_SingleFiber(procDataFileIDs,NBins)
 %% create a dataset with manual scores
 % create manual decisions for each 5 second bin
-CreateTrainingDataSet_FP_Keyboard(procDataFileIDs,NBins)
-% combine the existing training set decisions with any sleep parameter changes
+% CreateTrainingDataSet_FP_Keyboard(procDataFileIDs,NBins)
+% CreateTrainingDataSet_FP_Keyboard_OPT(procDataFileIDs,NBins)
+% CreateTrainingDataSet_FP_Keyboard_BulkLabel(procDataFileIDs,NBins)
+CreateTrainingDataSet_SleepScore(procDataFileIDs,NBins)
+%% fix any training matrix that may have missing values
+% FixBehavState_TrainingData_All
+%% combine the existing training set decisions with any sleep parameter changes
 UpdateTrainingDataSets_FP(procDataFileIDs)
 cd(startingDirectory)
 %% create microarousal labels for NREM Sleep Only
@@ -87,21 +91,21 @@ cd(baselineDirectory)
 save([animalID '_SleepData.mat'],'SleepData')
 cd(startingDirectory)
 %% Create the figures showing sleep scores and parameters
-% if strcmp(Bilateral,'y') || strcmp(Bilateral,'Y') % plot bilateral ECoG 
-%     for FSleep = 1:1:size(procDataFileIDs,1)
-%     procDataID = procDataFileIDs(FSleep,:);
-%     disp(['Generating sleep score figure for the file ' procDataID]); disp(' ')
-%     saveFigs = 'y';
-%     [~,~,~,~,~,~,~] = Generate_Sleep_Figures_Bilateral(procDataID,saveFigs);
-%     end
-% else
+if strcmp(Bilateral,'y') || strcmp(Bilateral,'Y') % plot bilateral ECoG 
+    for FSleep = 1:1:size(procDataFileIDs,1)
+    procDataID = procDataFileIDs(FSleep,:);
+    disp(['Generating sleep score figure for the file ' procDataID]); disp(' ')
+    saveFigs = 'y';
+    [~,~,~,~,~,~,~] = Generate_Sleep_Figures_Bilateral(procDataID,saveFigs);
+    end
+else
     for FSleep = 1:1:size(procDataFileIDs,1)
         procDataID = procDataFileIDs(FSleep,:);
         disp(['Generating sleep score figure for the file ' procDataID]); disp(' ')
         saveFigs = 'y';
         [~,~,~,~,~,~,~] = Generate_Sleep_Figures(procDataID,saveFigs);
     end
-% end
+end
 clc;
 disp('Generating sleep score figure complete'); disp(' ')
 disp('Sleep Scoring analysis complete'); disp(' ')

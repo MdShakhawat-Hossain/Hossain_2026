@@ -1,0 +1,165 @@
+%% ===============================================================
+% Preserve-onset adaptive artifact removal for GCaMP
+%  - early/late linear fits from GFP↔CBV
+%  - adaptive blend from CBV dynamics
+%  - onset-aware ramp so correction doesn't delay neural onset
+%  - slope-only subtraction pre-onset + amplitude anchoring at onset
+% ===============================================================
+clear; clc;
+
+%% --- Load data ---
+load('Whisk_GFP_Data.mat');
+load('WhiskData.mat');
+
+GFP       = Whisk_GFP_Data.ShortWhisks.GFP.GFP(:);
+CBV_GFP   = Whisk_GFP_Data.ShortWhisks.CBV.CBV(:);
+GCaMP     = WhiskData.Whisk_CaMk(:);
+CBV_GCaMP = WhiskData.Whisk_CaMk_CBV(:);
+
+%% --- Parameters ---
+fs = 30;                           % Hz
+tG = (0:length(GFP)-1)/fs;
+tC = (0:length(GCaMP)-1)/fs;
+
+seg1 = [0 10];                     % early fit window (s)
+seg2 = [13 25];                    % late fit window  (s)
+
+% gating for blending late vs early artifacts (like before)
+k1 = 1.0;                          % weight on CBV amplitude
+k2 = 0.5;                          % weight on -d(CBV)/dt
+smooth_win = max(3, round(0.15*fs));
+
+% onset detection + ramp
+baseline_sec    = 2.0;             % baseline statistics window at start
+z_thr           = 2.0;             % GCaMP z-score threshold to detect onset
+dthr            = 0.5;             % derivative threshold (a.u./s), tweak as needed
+sustain_samples = round(0.10*fs);  % require 100 ms sustained crossing
+ramp_sec        = 0.60;            % smooth ramp duration post-onset (s)
+
+%% --- 1) Time-segmented models on GFP↔CBV ---
+idx1 = tG >= seg1(1) & tG < seg1(2);
+idx2 = tG >= seg2(1) & tG < seg2(2);
+
+mdl_early = fitlm(CBV_GFP(idx1), GFP(idx1));
+mdl_late  = fitlm(CBV_GFP(idx2), GFP(idx2));
+
+a_e = mdl_early.Coefficients.Estimate(2); b_e = mdl_early.Coefficients.Estimate(1);
+a_l = mdl_late.Coefficients.Estimate(2);  b_l = mdl_late.Coefficients.Estimate(1);
+
+fprintf('Early [%.1f–%.1f s]:  GFP = %.4f*CBV + %.4f (R^2=%.3f)\n', seg1(1), seg1(2), a_e, b_e, mdl_early.Rsquared.Ordinary);
+fprintf('Late  [%.1f–%.1f s]:  GFP = %.4f*CBV + %.4f (R^2=%.3f)\n', seg2(1), seg2(2), a_l, b_l, mdl_late.Rsquared.Ordinary);
+
+%% --- 2) Adaptive blend weights from CBV_GCaMP dynamics ---
+CBV_s = movmean(CBV_GCaMP, smooth_win);
+dCBV  = [0; diff(CBV_s)] * fs;
+
+amp_z   = (CBV_s - mean(CBV_s)) / max(eps, std(CBV_s));
+negdz   = max(0, -dCBV);
+negdz_z = (negdz - mean(negdz)) / max(eps, std(negdz));
+
+w_late  = 1 ./ (1 + exp(-(k1*amp_z + k2*negdz_z)));   % logistic in [0,1]
+w_early = 1 - w_late;
+
+% artifact predictions (full traces)
+A_early = a_e*CBV_GCaMP + b_e;
+A_late  = a_l*CBV_GCaMP + b_l;
+Artifact_blend = w_early .* A_early + w_late .* A_late;
+
+%% --- 3) Detect neural onset from raw GCaMP (z-score + derivative gate) ---
+nb = max(1, round(baseline_sec*fs));
+mu0 = mean(GCaMP(1:nb));
+sd0 = std(GCaMP(1:nb));
+zG  = (GCaMP - mu0) / max(eps, sd0);
+
+dGC  = [0; diff(movmean(GCaMP, max(3,round(0.05*fs))))] * fs; % gentle smoothing for derivative
+
+cand = find((zG > z_thr) & (dGC > dthr));
+on_ix = 1;
+if ~isempty(cand)
+    % require sustained crossing for stability
+    ix = cand(1);
+    ok = false;
+    while ~ok && ix <= length(GCaMP)-sustain_samples
+        if all(zG(ix:ix+sustain_samples) > z_thr) && all(dGC(ix:ix+sustain_samples) > 0)
+            ok = true;
+            on_ix = ix;
+        else
+            ix = ix + 1;
+        end
+    end
+    if ~ok
+        on_ix = cand(1); % fallback to first crossing
+    end
+end
+t_on = (on_ix-1)/fs;
+fprintf('Detected GCaMP onset at %.3f s (index %d)\n', t_on, on_ix);
+
+%% --- 4) Onset-aware ramp: minimal subtraction at onset, grow smoothly after ---
+ramp_samples = max(1, round(ramp_sec*fs));
+r = zeros(size(GCaMP));
+if on_ix + ramp_samples <= length(r)
+    % half-cosine ramp from 0 → 1
+    rr = 0.5*(1 - cos(pi*(0:ramp_samples)/ramp_samples));
+    r(on_ix:on_ix+ramp_samples) = rr;
+    r(on_ix + ramp_samples + 1:end) = 1;
+else
+    r(on_ix:end) = linspace(0,1,length(GCaMP)-on_ix+1);
+end
+% r(t) multiplies the artifact subtraction (0 at onset → 1 later)
+
+%% --- 5) Slope-only subtraction pre-onset (avoid baseline shift at onset) ---
+A_early_slopeOnly = a_e * CBV_GCaMP;  % drop intercept b_e for onset neighborhood
+
+Artifact_onset_safe = r .* Artifact_blend + (1 - r) .* A_early_slopeOnly;
+
+% Corrected signal BEFORE anchoring
+GCaMP_corr_pre = GCaMP - Artifact_onset_safe;
+
+%% --- 6) Amplitude anchoring at onset (exact match at onset sample) ---
+offset = GCaMP_corr_pre(on_ix) - GCaMP(on_ix);
+GCaMP_corr = GCaMP_corr_pre - offset;
+
+%% --- 7) (Optional) sanity plots for GFP fits (not required but handy) ---
+rescale_to = @(x, ref) ((x - min(x)) / max(eps,(max(x)-min(x))) * ...
+                        (max(ref)-min(ref)) + min(ref));
+CBV_GFP_vis   = rescale_to(CBV_GFP, GFP);
+CBV_GCaMP_vis = rescale_to(CBV_GCaMP, GCaMP);
+
+% Scatter with early/late fit lines (training windows)
+xg = linspace(min(CBV_GFP), max(CBV_GFP), 200)';
+figure('Name','CBV vs GFP: early/late fits','Position',[60 60 680 620]);
+hold on; axis square;
+scatter(CBV_GFP(tG>=seg1(1) & tG<seg1(2)), GFP(tG>=seg1(1) & tG<seg1(2)), 15, [0 0.6 1], 'filled');
+scatter(CBV_GFP(tG>=seg2(1) & tG<seg2(2)), GFP(tG>=seg2(1) & tG<seg2(2)), 15, [1 0.5 0], 'filled');
+plot(xg, a_e*xg + b_e, 'b-', 'LineWidth',2);
+plot(xg, a_l*xg + b_l, 'r-', 'LineWidth',2);
+xlabel('CBV'); ylabel('GFP'); title('Time-segmented linear models');
+legend('Early window','Late window','Early fit','Late fit','Location','best'); grid on;
+
+%% --- 8) Final GCaMP plot (single axis, axis square) ---
+figure('Name','GCaMP correction with onset preservation','Position',[800 80 980 420]);
+hold on; axis square;
+plot(tC, GCaMP, 'Color',[0.2 0.8 0.2], 'LineWidth',1.3);
+plot(tC, CBV_GCaMP_vis, 'Color',[0.9 0.2 0.2], 'LineWidth',1.0);
+plot(tC, GCaMP - (w_early.*A_early + w_late.*A_late), 'k--', 'LineWidth',1.1); % blended (no onset safeguards)
+plot(tC, GCaMP_corr, 'k', 'LineWidth',1.9);                                   % onset-preserving correction
+xline(t_on,'b:','Onset','LineWidth',1.2);
+xlabel('Time (s)'); ylabel('a.u.');
+legend('GCaMP (measured)','CBV (scaled)','Blended (no onset guard)','Corrected (onset-preserved)','Location','best');
+title('Onset-preserved hemodynamic correction');
+
+%% --- 9) Gate visualization (optional)
+figure('Name','Weights & ramp','Position',[800 540 980 320]);
+hold on; axis square;
+plot(tC, w_early, 'b', 'LineWidth',1.2);
+plot(tC, w_late,  'r', 'LineWidth',1.2);
+plot(tC, r, 'k', 'LineWidth',1.6);
+xlabel('Time (s)'); ylabel('weight');
+legend('w_{early}(t)','w_{late}(t)','onset ramp r(t)','Location','best');
+title('Adaptive blend and onset ramp');
+
+%% --- 10) Quick metrics
+fprintf('\nStd raw: %.4f | Std blended-no-guard: %.4f | Std onset-preserved: %.4f\n', ...
+    std(GCaMP), std(GCaMP - (w_early.*A_early + w_late.*A_late)), std(GCaMP_corr));
+fprintf('Corr(raw, onset-preserved): %.3f\n', corr(GCaMP, GCaMP_corr,'rows','complete'));
+fprintf('Onset sample value  (raw vs corrected): %.4f vs %.4f\n', GCaMP(on_ix), GCaMP_corr(on_ix));

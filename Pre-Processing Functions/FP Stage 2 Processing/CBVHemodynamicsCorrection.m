@@ -1,21 +1,8 @@
 function [CorrectSlope,CorrectInt] = CBVHemodynamicsCorrection(Data,Params,ScoringType,Channel)
 
 
-    % saveNameIx = strfind(FiberPath,'.');
-    % saveName = FiberPath(1:saveNameIx(1)-1);
-    % FigName = [saveName '_' HemiSphere '_hemodynamicCorrection.fig'];
-%     AniamIx = strfind(FiberPath,'_');
-%     AnimalID = FiberPath(1:AniamIx(1)-1);
-    %%
-%     MaxData = max(max(IsosCorrectData.F465),max(IsosCorrectData.F465));
-%     MinData = min(min(IsosCorrectData.F465),min(IsosCorrectData.F465));
-%     BinEdges=(MinData:0.01:MaxData);
+
     BinEdges=(-3:0.1:3);
-%     figure;DataHist_FC=histogram2(IsosCorrectData.F560,IsosCorrectData.F465,BinEdges,BinEdges,'DisplayStyle','tile','ShowEmptyBins','on');
-% 
-%     figure;DataHist_FC=histogram2(IsosCorrectData.F465,IsosCorrectData.F560,BinEdges,BinEdges,'DisplayStyle','tile','ShowEmptyBins','on');
-%     colorbar
-%     xlabel('560');ylabel('465');
  
     [DataHist_FC.BinCounts,~,~]=histcounts2(Data.F560,Data.F465,BinEdges,BinEdges);
     
@@ -47,10 +34,6 @@ function [CorrectSlope,CorrectInt] = CBVHemodynamicsCorrection(Data,Params,Scori
     lm_data.F560 = Data.F560;
     lm_data.F465 = Data.F465;
     
-    % [B,TF] = rmoutliers(lm_data_F560,'percentiles',[2 98]);
-    % removeVals = double(TF);
-    % lm_Data_F465=IsosCorrectData.F465(~removeVals);
-    
     lm_data.F560(blankVals)=[];
     lm_data.F465(blankVals)=[];
     
@@ -59,13 +42,12 @@ function [CorrectSlope,CorrectInt] = CBVHemodynamicsCorrection(Data,Params,Scori
         leftEdge=BinEdges(binNum);
         rightEdge=BinEdges(binNum+1);
         
-%             dataInds=IsosCorrectData.F560>=leftEdge...
-%                 & IsosCorrectData.F560<=rightEdge;
 
-            theData= lm_data.F465; %IsosCorrectData.F465;
+
+            theData= lm_data.F465; 
         
         
-        [phat,pci]=mle(theData); %,'Distrbution','normal'
+        [phat,pci]=mle(theData); 
 
         [normHist_FC.BinCounts,normHist_FC.BinEdges]=histcounts(theData,BinEdges);
         normCounts_FC=normHist_FC.BinCounts./sum(normHist_FC.BinCounts);
@@ -113,32 +95,33 @@ function [CorrectSlope,CorrectInt] = CBVHemodynamicsCorrection(Data,Params,Scori
     
     title(' \Delta CBV vs \Delta Mutant');
 
-    plot(BinEdges,fitPeaks,'r','LineWidth',2);
-    plot(BinEdges,fitposStan,'--r','LineWidth',1);
-    plot(BinEdges,fitnegStan,'--r','LineWidth',1,'HandleVisibility','off');
-    plot(BinEdges,linPlot,'k','LineWidth',2);
+    % k1 = plot(BinEdges,fitPeaks,'r','LineWidth',2);
+    % k2 =  plot(BinEdges,fitposStan,'--r','LineWidth',1);
+    % plot(BinEdges,fitnegStan,'--r','LineWidth',1,'HandleVisibility','off');
+    k3 = plot(BinEdges,linPlot,'k','LineWidth',2);
 %     xlim([0 1]);
 %     ylim([0 1]);
-    legend({'MLE Peaks','linear fit of all data','+/-1Std'},'Location','best');
+    % legend([k1, k2, k3],{'MLE Peaks','+/-1Std','linear fit of all data'},'Location','best');
+    legend('Fit Line')
     slopeTxt=num2str(linSlope);
     intTxt=num2str(linInt);
     pvalTxt=num2str(slope_pVal);
     rsqrTxt=num2str(linFit.Rsquared.Adjusted);
     annotation('textbox',[0.13, 0.64, 0.1, 0.1],'String',['Linear fit y=' slopeTxt 'x+' intTxt ' rsqr=' rsqrTxt],'FitBoxToText','on','LineStyle','none','Color',[1 1 1]);
     %%
-    saveas(gcf,['../Figures/Corrections/' Params.savepath ScoringType '_' Channel '_465vs560MLE_Fit.fig'],'fig')
+    % saveas(gcf,['../Figures/Corrections/' Params.savepath ScoringType '_' Channel '_465vs560MLE_Fit.fig'],'fig')
     saveas(gcf,['../Figures/Corrections/' Params.savepath ScoringType '_' Channel '_465vs560MLE_Fit.png'],'png')
     close(ImageCheck)
     %%
     CorrectSlope = linSlope;
     CorrectInt = linInt;
-    % Corrected_F465=Data.F465-(CorrectInt+CorrectSlope*Data.F560);
-    % FigTime = (1:length(Corrected_F465))./(Params.DataFs*60);
-    % PlotCheck = figure; 
-    % plot(FigTime,Data.F465); hold on; plot(FigTime,Corrected_F465);
-    % legend('Uncorrected','CBV Corrected')
-    % xlabel('Time (min)'); ylabel('\Delta F/F Percentage Change');
-    % title('Corrected 465 signal')
-    % savefig(PlotCheck);
-    % close all
+    Corrected_F465=Data.F465-(CorrectInt+CorrectSlope*Data.F560);
+    FigTime = (1:length(Corrected_F465))./(Params.DataFs*60);
+    PlotCheck = figure; 
+    plot(FigTime,Data.F465); hold on; plot(FigTime,Corrected_F465);
+    legend('Uncorrected','CBV Corrected')
+    xlabel('Time (min)'); ylabel('\Delta F/F Percentage Change');
+    title('Corrected 465 signal')
+    savefig(PlotCheck);
+    close all
 end

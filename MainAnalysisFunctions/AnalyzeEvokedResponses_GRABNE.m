@@ -36,6 +36,7 @@ allSpecStructFileStruct = dir('*_AllSpecStructB.mat');
 allSpecStructFile = {allSpecStructFileStruct.name}';
 allSpecStructFileID = char(allSpecStructFile);
 load(allSpecStructFileID,'-mat')
+
 % criteria for whisking
 WhiskCriteriaA.Fieldname = {'duration','duration','puffDistance'};
 WhiskCriteriaA.Comparison = {'gt','lt','gt'};
@@ -76,6 +77,9 @@ stimCriteriaNames = {'stimCriteriaA','stimCriteriaB','stimCriteriaC'};
 
     % pull a few necessary numbers from the EventData.mat struct such as trial duration and sampling rate
     samplingRate = EventData.CBV.P_NE.whisk.samplingRate;
+    if numel(samplingRate) > 1
+        samplingRate = samplingRate(1);
+    end
     specSamplingRate = 10;
     trialDuration_sec = EventData.CBV.P_NE.whisk.trialDuration_sec;
     timeVector = (0:(EventData.CBV.P_NE.whisk.epoch.duration*samplingRate))/samplingRate - EventData.CBV.P_NE.whisk.epoch.offset;
@@ -92,36 +96,41 @@ stimCriteriaNames = {'stimCriteriaA','stimCriteriaB','stimCriteriaC'};
             %     WhiskCriteria = WhiskCriteriaC;
             end
             % pull data from EventData.mat structure
-            [whiskLogical] = FilterEvents_FP(EventData.CBV.P_NE.whisk,WhiskCriteria);
+            [whiskLogical] = FilterEvents_FP_OPT(EventData.CBV.P_NE.whisk,WhiskCriteria);
             combWhiskLogical = logical(whiskLogical);
-            [AChWhiskCBVData] = EventData.CBV.P_ACh.whisk.NormData(combWhiskLogical,:);
-            [NEWhiskCBVData] = EventData.CBV.P_NE.whisk.NormData(combWhiskLogical,:);
-            [AChWhiskGFPData] = EventData.GFP.P_ACh.whisk.NormData(combWhiskLogical,:);
-            [NEWhiskGFPData] = EventData.GFP.P_NE.whisk.NormData(combWhiskLogical,:);
+           
+            [AChWhiskCBVData] = EventData.CBV.P_ACh.whisk.NormData(:,combWhiskLogical);
+            [NEWhiskCBVData] = EventData.CBV.P_NE.whisk.NormData(:,combWhiskLogical);
+            [AChWhiskGFPData] = EventData.GFP.P_ACh.whisk.NormData(:,combWhiskLogical);
+            [NEWhiskGFPData] = EventData.GFP.P_NE.whisk.NormData(:,combWhiskLogical);
 
-            [allWhiskPupilData] = EventData.Pupil.Diameter.whisk.NormData(combWhiskLogical,:);
+            [allWhiskPupilData] = EventData.Pupil.Diameter.whisk.NormData(:,combWhiskLogical);
     
-            [allWhiskCorticalMUAData_LH] = EventData.cortical_LH.corticalPower.whisk.NormData(combWhiskLogical,:);
-            [allWhiskCorticalGamData_LH] = EventData.cortical_LH.gammaBandPower.whisk.NormData(combWhiskLogical,:);
-            % [allWhiskCorticalMUAData_RH] = EventData.cortical_RH.corticalPower.whisk.NormData(combWhiskLogical,:);
-            % [allWhiskCorticalGamData_RH] = EventData.cortical_RH.gammaBandPower.whisk.NormData(combWhiskLogical,:);
+            [allWhiskCorticalMUAData_LH] = EventData.cortical_LH.corticalPower.whisk.NormData(:,combWhiskLogical);
+            [allWhiskCorticalGamData_LH] = EventData.cortical_LH.gammaBandPower.whisk.NormData(:,combWhiskLogical);
+            % [allWhiskCorticalMUAData_RH] = EventData.cortical_RH.corticalPower.whisk.NormData(:,combWhiskLogical);
+            % [allWhiskCorticalGamData_RH] = EventData.cortical_RH.gammaBandPower.whisk.NormData(:,combWhiskLogical);
 
-            [allWhiskFileIDs] = EventData.CBV.P_NE.whisk.fileIDs(combWhiskLogical,:);
-            [allWhiskEventTimes] = EventData.CBV.P_NE.whisk.eventTime(combWhiskLogical,:);
-            allWhiskDurations = EventData.CBV.P_NE.whisk.duration(combWhiskLogical,:);
+            [allWhiskFileIDs] = EventData.CBV.P_NE.whisk.fileIDs(combWhiskLogical);
+            [allWhiskEventTimes] = EventData.CBV.P_NE.whisk.eventTime(combWhiskLogical);
+            allWhiskDurations = EventData.CBV.P_NE.whisk.duration(combWhiskLogical);
+
             % keep only the data that occurs within the manually-approved awake regions
-            [AChfinalWhiskCBVData,finalWhiskFileIDs,~,finalWhiskFileEventTimes] = RemoveInvalidData_IOS(AChWhiskCBVData,allWhiskFileIDs,allWhiskDurations,allWhiskEventTimes,ManualDecisions);
-            [NEfinalWhiskCBVData,~,~,~] = RemoveInvalidData_IOS(NEWhiskCBVData,allWhiskFileIDs,allWhiskDurations,allWhiskEventTimes,ManualDecisions);
-                   
-            [AChfinalWhiskGFPData,~,~,~] = RemoveInvalidData_IOS(AChWhiskGFPData,allWhiskFileIDs,allWhiskDurations,allWhiskEventTimes,ManualDecisions);
-            [NEfinalWhiskGFPData,~,~,~] = RemoveInvalidData_IOS(NEWhiskGFPData,allWhiskFileIDs,allWhiskDurations,allWhiskEventTimes,ManualDecisions);
+            GlobalNode = ManualBaselineFileList.manualSelection.global;
+            ManualDecisions = BuildManualDecisions_FromGlobal(GlobalNode);
             
-            [finalWhiskPupilData,~,~,~] = RemoveInvalidData_IOS(allWhiskPupilData,allWhiskFileIDs,allWhiskDurations,allWhiskEventTimes,ManualDecisions);
+            [AChfinalWhiskCBVData,finalWhiskFileIDs,~,finalWhiskFileEventTimes] = RemoveInvalidData_IOS_Safe(AChWhiskCBVData,allWhiskFileIDs,allWhiskDurations,allWhiskEventTimes,ManualDecisions);
+            [NEfinalWhiskCBVData,~,~,~] = RemoveInvalidData_IOS_Safe(NEWhiskCBVData,allWhiskFileIDs,allWhiskDurations,allWhiskEventTimes,ManualDecisions);
+                   
+            [AChfinalWhiskGFPData,~,~,~] = RemoveInvalidData_IOS_Safe(AChWhiskGFPData,allWhiskFileIDs,allWhiskDurations,allWhiskEventTimes,ManualDecisions);
+            [NEfinalWhiskGFPData,~,~,~] = RemoveInvalidData_IOS_Safe(NEWhiskGFPData,allWhiskFileIDs,allWhiskDurations,allWhiskEventTimes,ManualDecisions);
+            
+            [finalWhiskPupilData,~,~,~] = RemoveInvalidData_IOS_Safe(allWhiskPupilData,allWhiskFileIDs,allWhiskDurations,allWhiskEventTimes,ManualDecisions);
   
-            [finalWhiskCorticalMUAData_LH,~,~,~] = RemoveInvalidData_IOS(allWhiskCorticalMUAData_LH,allWhiskFileIDs,allWhiskDurations,allWhiskEventTimes,ManualDecisions);
-            [finalWhiskCorticalGamData_LH,~,~,~] = RemoveInvalidData_IOS(allWhiskCorticalGamData_LH,allWhiskFileIDs,allWhiskDurations,allWhiskEventTimes,ManualDecisions);
-            % [finalWhiskCorticalMUAData_RH,~,~,~] = RemoveInvalidData_IOS(allWhiskCorticalMUAData_LH,allWhiskFileIDs,allWhiskDurations,allWhiskEventTimes,ManualDecisions);
-            % [finalWhiskCorticalGamData_RH,~,~,~] = RemoveInvalidData_IOS(allWhiskCorticalGamData_LH,allWhiskFileIDs,allWhiskDurations,allWhiskEventTimes,ManualDecisions);
+            [finalWhiskCorticalMUAData_LH,~,~,~] = RemoveInvalidData_IOS_Safe(allWhiskCorticalMUAData_LH,allWhiskFileIDs,allWhiskDurations,allWhiskEventTimes,ManualDecisions);
+            [finalWhiskCorticalGamData_LH,~,~,~] = RemoveInvalidData_IOS_Safe(allWhiskCorticalGamData_LH,allWhiskFileIDs,allWhiskDurations,allWhiskEventTimes,ManualDecisions);
+            % [finalWhiskCorticalMUAData_RH,~,~,~] = RemoveInvalidData_IOS_Safe(allWhiskCorticalMUAData_LH,allWhiskFileIDs,allWhiskDurations,allWhiskEventTimes,ManualDecisions);
+            % [finalWhiskCorticalGamData_RH,~,~,~] = RemoveInvalidData_IOS_Safe(allWhiskCorticalGamData_LH,allWhiskFileIDs,allWhiskDurations,allWhiskEventTimes,ManualDecisions);
             % lowpass filter each whisking event and mean-subtract by the first 2 seconds
             clear finalWhiskStartTimes finalWhiskEndTimes finalWhiskFiles procWhiskPupilData NEprocWhiskGFPData AChprocWhiskGFPData NEprocWhiskCBVData AChprocWhiskCBVData procWhiskCorticalMUAData_LH procWhiskCorticalGamData_LH procWhiskCorticalMUAData_RH procWhiskCorticalGamData_RH
             dd = 1;
@@ -129,7 +138,7 @@ stimCriteriaNames = {'stimCriteriaA','stimCriteriaB','stimCriteriaC'};
                 whiskStartTime = round(finalWhiskFileEventTimes(cc,1),1) - 2;
                 whiskEndTime = whiskStartTime + 15;
                 finalWhiskFileID = finalWhiskFileIDs{cc,1};
-                if whiskStartTime >= 0.5 && whiskEndTime <= (trialDuration_sec - 0.5)
+                if whiskStartTime >= 0.5 && whiskEndTime <= (trialDuration_sec(1) - 0.5)
                     NEwhiskCBVarray = NEfinalWhiskCBVData(cc,:);
                     AChwhiskCBVarray = AChfinalWhiskCBVData(cc,:);
     
@@ -285,9 +294,9 @@ stimCriteriaNames = {'stimCriteriaA','stimCriteriaB','stimCriteriaC'};
             AnalysisResults.(animalID).Whisk.cortical_LH.(whiskCriteriaName).LFP.F = F;
         end
     end
-%{
+%}
     %% analyze movement evoked responses
-    
+   
     % pull a few necessary numbers from the EventData.mat struct such as trial duration and sampling rate
     samplingRate = EventData.CBV.P_NE.movement.samplingRate;
     specSamplingRate = 10;
@@ -295,6 +304,7 @@ stimCriteriaNames = {'stimCriteriaA','stimCriteriaB','stimCriteriaC'};
     timeVector = (0:(EventData.CBV.P_NE.movement.epoch.duration*samplingRate))/samplingRate - EventData.CBV.P_NE.movement.epoch.offset;
     offset = EventData.CBV.P_NE.movement.epoch.offset;
 
+   
     if firstHrs == "false"
         for bb = 1:length(movementCriteriaNames)
             movementCriteriaName = movementCriteriaNames{1,bb};
@@ -306,7 +316,7 @@ stimCriteriaNames = {'stimCriteriaA','stimCriteriaB','stimCriteriaC'};
             %     MovementCriteria = movementCriteriaC;
             end
             % pull data from EventData.mat structure
-            [movementLogical] = FilterEvents_FP(EventData.CBV.P_NE.movement,MovementCriteria);
+            [movementLogical] = FilterEvents_FP_OPT(EventData.CBV.P_NE.movement,MovementCriteria);
             combMovementLogical = logical(movementLogical);
             [AChMovementCBVData] = EventData.CBV.P_ACh.movement.NormData(combMovementLogical,:);
             [NEMovementCBVData] = EventData.CBV.P_NE.movement.NormData(combMovementLogical,:);
@@ -326,19 +336,19 @@ stimCriteriaNames = {'stimCriteriaA','stimCriteriaB','stimCriteriaC'};
             allMovementDurations = EventData.CBV.P_NE.movement.duration(combMovementLogical,:);
 
             % keep only the data that occurs within the manually-approved awake regions
-            [AChfinalMovementCBVData,finalMovementFileIDs,~,finalMovementFileEventTimes] = RemoveInvalidData_IOS(AChMovementCBVData,allMovementFileIDs,allMovementDurations,allMovementEventTimes,ManualDecisions);
-            [NEfinalMovementCBVData,~,~,~] = RemoveInvalidData_IOS(NEMovementCBVData,allMovementFileIDs,allMovementDurations,allMovementEventTimes,ManualDecisions);
+            [AChfinalMovementCBVData,finalMovementFileIDs,~,finalMovementFileEventTimes] = RemoveInvalidData_IOS_Safe(AChMovementCBVData,allMovementFileIDs,allMovementDurations,allMovementEventTimes,ManualDecisions);
+            [NEfinalMovementCBVData,~,~,~] = RemoveInvalidData_IOS_Safe(NEMovementCBVData,allMovementFileIDs,allMovementDurations,allMovementEventTimes,ManualDecisions);
                    
-            [AChfinalMovementGFPData,~,~,~] = RemoveInvalidData_IOS(AChMovementGFPData,allMovementFileIDs,allMovementDurations,allMovementEventTimes,ManualDecisions);
-            [NEfinalMovementGFPData,~,~,~] = RemoveInvalidData_IOS(NEMovementGFPData,allMovementFileIDs,allMovementDurations,allMovementEventTimes,ManualDecisions);
+            [AChfinalMovementGFPData,~,~,~] = RemoveInvalidData_IOS_Safe(AChMovementGFPData,allMovementFileIDs,allMovementDurations,allMovementEventTimes,ManualDecisions);
+            [NEfinalMovementGFPData,~,~,~] = RemoveInvalidData_IOS_Safe(NEMovementGFPData,allMovementFileIDs,allMovementDurations,allMovementEventTimes,ManualDecisions);
     
-            [finalMovementPupilData,~,~,~] = RemoveInvalidData_IOS(MovementPupilData,allMovementFileIDs,allMovementDurations,allMovementEventTimes,ManualDecisions);
+            [finalMovementPupilData,~,~,~] = RemoveInvalidData_IOS_Safe(MovementPupilData,allMovementFileIDs,allMovementDurations,allMovementEventTimes,ManualDecisions);
 
-            [finalMovementCorticalMUAData_LH,~,~,~] = RemoveInvalidData_IOS(allMovementCorticalMUAData_LH,allMovementFileIDs,allMovementDurations,allMovementEventTimes,ManualDecisions);
-            [finalMovementCorticalGamData_LH,~,~,~] = RemoveInvalidData_IOS(allMovementCorticalGamData_LH,allMovementFileIDs,allMovementDurations,allMovementEventTimes,ManualDecisions);
+            [finalMovementCorticalMUAData_LH,~,~,~] = RemoveInvalidData_IOS_Safe(allMovementCorticalMUAData_LH,allMovementFileIDs,allMovementDurations,allMovementEventTimes,ManualDecisions);
+            [finalMovementCorticalGamData_LH,~,~,~] = RemoveInvalidData_IOS_Safe(allMovementCorticalGamData_LH,allMovementFileIDs,allMovementDurations,allMovementEventTimes,ManualDecisions);
 
-            % [finalMovementCorticalMUAData_RH,~,~,~] = RemoveInvalidData_IOS(allMovementCorticalMUAData_RH,allMovementFileIDs,allMovementDurations,allMovementEventTimes,ManualDecisions);
-            % [finalMovementCorticalGamData_RH,~,~,~] = RemoveInvalidData_IOS(allMovementCorticalGamData_RH,allMovementFileIDs,allMovementDurations,allMovementEventTimes,ManualDecisions);
+            % [finalMovementCorticalMUAData_RH,~,~,~] = RemoveInvalidData_IOS_Safe(allMovementCorticalMUAData_RH,allMovementFileIDs,allMovementDurations,allMovementEventTimes,ManualDecisions);
+            % [finalMovementCorticalGamData_RH,~,~,~] = RemoveInvalidData_IOS_Safe(allMovementCorticalGamData_RH,allMovementFileIDs,allMovementDurations,allMovementEventTimes,ManualDecisions);
                         
             % lowpass filter each movementing event and mean-subtract by the first 2 seconds
             clear finalMovementStartTimes finalMovementEndTimes finalMovementFiles procMovementPupilData NEprocMovementGFPData AChprocMovementGFPData NEprocMovementCBVData AChprocMovementCBVData procMovementCorticalMUAData_LH procMovementCorticalGamData_LH procMovementCorticalMUAData_RH procMovementCorticalGamData_RH
@@ -505,7 +515,7 @@ stimCriteriaNames = {'stimCriteriaA','stimCriteriaB','stimCriteriaC'};
     end
      %}
     %% analyze stimulus-evoked responses
-   %{
+
     if firstHrs == "true" || firstHrs == "false"
         for gg = 1:length(stimCriteriaNames)
             stimCriteriaName = stimCriteriaNames{1,gg};
@@ -536,27 +546,27 @@ stimCriteriaNames = {'stimCriteriaA','stimCriteriaB','stimCriteriaC'};
             [allStimEventTimes] = EventData.CBV.P_NE.stim.eventTime(allStimFilter,:);
             allStimDurations = ones(length(allStimEventTimes),1);
             % keep only the data that occurs within the manually-approved awake regions
-            [NEfinalStimCBVData,finalStimFileIDs,finalStimDurations,finalStimFileEventTimes] = RemoveInvalidData_IOS(NEallStimCBVData,allStimFileIDs,allStimDurations,allStimEventTimes,ManualDecisions);
-            [AChfinalStimCBVData,~,~,~] = RemoveInvalidData_IOS(AChallStimCBVData,allStimFileIDs,allStimDurations,allStimEventTimes,ManualDecisions);
-            [NEfinalStimGFPData,~,~,~] = RemoveInvalidData_IOS(NEallStimGFPData,allStimFileIDs,allStimDurations,allStimEventTimes,ManualDecisions);        
-            [AChfinalStimGFPData,~,~,~] = RemoveInvalidData_IOS(AChallStimGFPData,allStimFileIDs,allStimDurations,allStimEventTimes,ManualDecisions);
-            [finalStimPupilData,~,~,~] = RemoveInvalidData_IOS(allStimPupilData,allStimFileIDs,allStimDurations,allStimEventTimes,ManualDecisions);
-            
-            [finalStimCortMUAData_LH,~,~,~] = RemoveInvalidData_IOS(allStimCortMUAData_LH,allStimFileIDs,allStimDurations,allStimEventTimes,ManualDecisions);
-            [finalStimCortGamData_LH,~,~,~] = RemoveInvalidData_IOS(allStimCortGamData_LH,allStimFileIDs,allStimDurations,allStimEventTimes,ManualDecisions);
+            [NEfinalStimCBVData,finalStimFileIDs,finalStimDurations,finalStimFileEventTimes] = RemoveInvalidData_IOS_Safe(NEallStimCBVData,allStimFileIDs,allStimDurations,allStimEventTimes,ManualDecisions);
+            [AChfinalStimCBVData,~,~,~] = RemoveInvalidData_IOS_Safe(AChallStimCBVData,allStimFileIDs,allStimDurations,allStimEventTimes,ManualDecisions);
+            [NEfinalStimGFPData,~,~,~] = RemoveInvalidData_IOS_Safe(NEallStimGFPData,allStimFileIDs,allStimDurations,allStimEventTimes,ManualDecisions);        
+            [AChfinalStimGFPData,~,~,~] = RemoveInvalidData_IOS_Safe(AChallStimGFPData,allStimFileIDs,allStimDurations,allStimEventTimes,ManualDecisions);
+            [finalStimPupilData,~,~,~] = RemoveInvalidData_IOS_Safe(allStimPupilData,allStimFileIDs,allStimDurations,allStimEventTimes,ManualDecisions);
+
+            [finalStimCortMUAData_LH,~,~,~] = RemoveInvalidData_IOS_Safe(allStimCortMUAData_LH,allStimFileIDs,allStimDurations,allStimEventTimes,ManualDecisions);
+            [finalStimCortGamData_LH,~,~,~] = RemoveInvalidData_IOS_Safe(allStimCortGamData_LH,allStimFileIDs,allStimDurations,allStimEventTimes,ManualDecisions);
            
 
-
-            % [NEpreFinalStimCBVData,preFinalStimFileIDs,preFinalStimDurations,preFinalStimFileEventTimes] = RemoveInvalidData_IOS(NEallStimCBVData,allStimFileIDs,allStimDurations,allStimEventTimes,ManualDecisions);
-            % [AChpreFinalStimCBVData,~,~,~] = RemoveInvalidData_IOS(AChallStimCBVData,allStimFileIDs,allStimDurations,allStimEventTimes,ManualDecisions);
-            % [NEpreFinalStimGFPData,~,~,~] = RemoveInvalidData_IOS(NEallStimGFPData,allStimFileIDs,allStimDurations,allStimEventTimes,ManualDecisions);        
-            % [AChpreFinalStimGFPData,~,~,~] = RemoveInvalidData_IOS(AChallStimGFPData,allStimFileIDs,allStimDurations,allStimEventTimes,ManualDecisions);
-            % [preFinalStimPupilData,~,~,~] = RemoveInvalidData_IOS(allStimPupilData,allStimFileIDs,allStimDurations,allStimEventTimes,ManualDecisions);
             % 
-            % [preFinalStimCortMUAData_LH,~,~,~] = RemoveInvalidData_IOS(allStimCortMUAData_LH,allStimFileIDs,allStimDurations,allStimEventTimes,ManualDecisions);
-            % [preFinalStimCortGamData_LH,~,~,~] = RemoveInvalidData_IOS(allStimCortGamData_LH,allStimFileIDs,allStimDurations,allStimEventTimes,ManualDecisions);
-            % % [preFinalStimCortMUAData_RH,~,~,~] = RemoveInvalidData_IOS(allStimCortMUAData_RH,allStimFileIDs,allStimDurations,allStimEventTimes,ManualDecisions);
-            % [preFinalStimCortGamData_RH,~,~,~] = RemoveInvalidData_IOS(allStimCortGamData_RH,allStimFileIDs,allStimDurations,allStimEventTimes,ManualDecisions);
+            % [NEpreFinalStimCBVData,preFinalStimFileIDs,preFinalStimDurations,preFinalStimFileEventTimes] = RemoveInvalidData_IOS_Safe(NEallStimCBVData,allStimFileIDs,allStimDurations,allStimEventTimes,ManualDecisions);
+            % [AChpreFinalStimCBVData,~,~,~] = RemoveInvalidData_IOS_Safe(AChallStimCBVData,allStimFileIDs,allStimDurations,allStimEventTimes,ManualDecisions);
+            % [NEpreFinalStimGFPData,~,~,~] = RemoveInvalidData_IOS_Safe(NEallStimGFPData,allStimFileIDs,allStimDurations,allStimEventTimes,ManualDecisions);        
+            % [AChpreFinalStimGFPData,~,~,~] = RemoveInvalidData_IOS_Safe(AChallStimGFPData,allStimFileIDs,allStimDurations,allStimEventTimes,ManualDecisions);
+            % [preFinalStimPupilData,~,~,~] = RemoveInvalidData_IOS_Safe(allStimPupilData,allStimFileIDs,allStimDurations,allStimEventTimes,ManualDecisions);
+            % 
+            % [preFinalStimCortMUAData_LH,~,~,~] = RemoveInvalidData_IOS_Safe(allStimCortMUAData_LH,allStimFileIDs,allStimDurations,allStimEventTimes,ManualDecisions);
+            % [preFinalStimCortGamData_LH,~,~,~] = RemoveInvalidData_IOS_Safe(allStimCortGamData_LH,allStimFileIDs,allStimDurations,allStimEventTimes,ManualDecisions);
+            % [preFinalStimCortMUAData_RH,~,~,~] = RemoveInvalidData_IOS_Safe(allStimCortMUAData_RH,allStimFileIDs,allStimDurations,allStimEventTimes,ManualDecisions);
+            % [preFinalStimCortGamData_RH,~,~,~] = RemoveInvalidData_IOS_Safe(allStimCortGamData_RH,allStimFileIDs,allStimDurations,allStimEventTimes,ManualDecisions);
 
             %% remove any stimulus if the mouse was whisking prior to the stimulus onset
             % [NEfinalStimCBVData,finalStimFileIDs,finalStimDurations,finalStimFileEventTimes] = RemoveWhiskData(NEpreFinalStimCBVData,preFinalStimFileIDs,preFinalStimDurations,preFinalStimFileEventTimes,animalID);
@@ -739,9 +749,9 @@ stimCriteriaNames = {'stimCriteriaA','stimCriteriaB','stimCriteriaC'};
 
             AnalysisResults.(animalID).Stim.cortical_LH.(solenoid).LFP.T = T2;
             AnalysisResults.(animalID).Stim.cortical_LH.(solenoid).LFP.F = F;
-            %}
-        % end
-    % end
+            
+        end
+    end
     %}
     %}
     % save data

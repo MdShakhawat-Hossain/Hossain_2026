@@ -30,56 +30,125 @@ for a = 1:size(rawDataFiles,1)
     analogExpectedLength = ProcData.notes.trialDuration_sec*ProcData.notes.analogSamplingRate;
     dsExpectedLength = ProcData.notes.trialDuration_sec*ProcData.notes.dsFs;
     %% identify the solenoids by amplitude.
-    ProcData.data.stimulations.LPadSol = find(diff(RawData.data.stimulations) == 1)/RawData.notes.analogSamplingRate;
-    ProcData.data.stimulations.RPadSol = find(diff(RawData.data.stimulations) == 2)/RawData.notes.analogSamplingRate;
-    ProcData.data.stimulations.AudSol = find(diff(RawData.data.stimulations) == 3)/RawData.notes.analogSamplingRate;
-    ProcData.data.stimulations.OptoStim = find(diff(RawData.data.stimulations) == 4)/RawData.notes.analogSamplingRate;
-    %% resample fiber data to 30 Hz
-        % remove some previous data
-    if isfield(ProcData.data,'GFP') == 1
-    ProcData.data = rmfield(ProcData.data,'GFP');
+    Fs = RawData.notes.analogSamplingRate;
+    max_duration = 10;   % seconds
+    
+    %% ---------- LPad ----------
+    LPadS  = find(diff(RawData.data.stimulations) == 1) / Fs;
+    LPadS1 = LPadS;
+    for LSol = 1:numel(LPadS)
+        if LSol == 1
+            LPadS1(1) = LPadS(1);
+        else
+            if (LPadS(LSol) - LPadS(LSol-1)) < max_duration
+                LPadS1(LSol) = 0;
+            end
+        end
     end
-    if isfield(ProcData.data,'CBV') == 1
-    ProcData.data = rmfield(ProcData.data,'CBV');
+    ProcData.data.stimulations.LPadSol = LPadS1(LPadS1 > 0);
+    
+    %% ---------- RPad ----------
+    RPadS  = find(diff(RawData.data.stimulations) == 2) / Fs;
+    RPadS1 = RPadS;
+    for RSol = 1:numel(RPadS)
+        if RSol == 1
+            RPadS1(1) = RPadS(1);
+        else
+            if (RPadS(RSol) - RPadS(RSol-1)) < max_duration
+                RPadS1(RSol) = 0;
+            end
+        end
     end
-    if isfield(ProcData.data,'CBV') == 1
-    ProcData.data = rmfield(ProcData.data,'CBV');
+    ProcData.data.stimulations.RPadSol = RPadS1(RPadS1 > 0);
+    
+    %% ---------- Aud ----------
+    AudS  = find(diff(RawData.data.stimulations) == 3) / Fs;
+    AudS1 = AudS;
+    for ASol = 1:numel(AudS)
+        if ASol == 1
+            AudS1(1) = AudS(1);
+        else
+            if (AudS(ASol) - AudS(ASol-1)) < max_duration
+                AudS1(ASol) = 0;
+            end
+        end
     end
-    if isfield(ProcData.data,'Isos') == 1
-    ProcData.data = rmfield(ProcData.data,'Isos');
+    ProcData.data.stimulations.AudSol = AudS1(AudS1 > 0);
+    
+    %% ---------- Opto ----------
+    OptoS  = find(diff(RawData.data.stimulations) == 4) / Fs;
+    OptoS1 = OptoS;
+    for OSol = 1:numel(OptoS)
+        if OSol == 1
+            OptoS1(1) = OptoS(1);
+        else
+            if (OptoS(OSol) - OptoS(OSol-1)) < max_duration
+                OptoS1(OSol) = 0;
+            end
+        end
+    end
+    ProcData.data.stimulations.OptoStim = OptoS1(OptoS1 > 0);
+
+%% ========================================================================
+% RESAMPLE FIBER DATA TO 30 Hz AND STORE INTO ProcData (LOOP VERSION)
+%
+% STORAGE CONVENTION:
+%
+% dFF0-derived signals:
+%   Z-scored   -> ProcData.data.<Signal>.Z_<ACh/NE>
+%   Percentage -> ProcData.data.<Signal>.P_<ACh/NE>
+%
+% expC-derived signals (stored SEPARATELY using E_ suffix):
+%   Z-scored   -> ProcData.data.<Signal>.Z_<ACh/NE>_E
+%   Percentage -> ProcData.data.<Signal>.P_<ACh/NE>_E
+%
+% Signal ↔ Channel mapping:
+%   CBV  : F560
+%   GFP  : F465
+%   Isos : F405
+%
+% All signals are resampled to ProcData.notes.dsFs and trimmed to dsExpectedLength.
+% ========================================================================
+
+% remove previous data blocks
+if isfield(ProcData.data,'GFP');  ProcData.data = rmfield(ProcData.data,'GFP');  end
+if isfield(ProcData.data,'CBV');  ProcData.data = rmfield(ProcData.data,'CBV');  end
+if isfield(ProcData.data,'Isos'); ProcData.data = rmfield(ProcData.data,'Isos'); end
+
+% mappings and loop
+signals      = {'CBV','GFP','Isos'};
+channels     = {'F560','F465','F405'};   % matches signals order above
+hemispheres  = {'ACh','NE'};
+
+for s = 1:numel(signals)
+    sigName = signals{s};
+    chan    = channels{s};
+
+    if ~isfield(ProcData.data,sigName)
+        ProcData.data.(sigName) = struct();
     end
 
-    % ZScored
-    ProcData.data.CBV.Z_ACh = (resample(RawData.data.ACh.dFF0_z.F560,ProcData.notes.dsFs,ProcData.notes.TDT.DataFs));
-    ProcData.data.CBV.Z_ACh = ProcData.data.CBV.Z_ACh(1:dsExpectedLength);
-    ProcData.data.CBV.Z_NE = (resample(RawData.data.NE.dFF0_z.F560,ProcData.notes.dsFs,ProcData.notes.TDT.DataFs));
-    ProcData.data.CBV.Z_NE = ProcData.data.CBV.Z_NE(1:dsExpectedLength);
+    for h = 1:numel(hemispheres)
+        hemi = hemispheres{h};
 
-    ProcData.data.GFP.Z_ACh = (resample(RawData.data.ACh.dFF0_z.F465,ProcData.notes.dsFs,ProcData.notes.TDT.DataFs));
-    ProcData.data.GFP.Z_ACh = ProcData.data.GFP.Z_ACh(1:dsExpectedLength);
-    ProcData.data.GFP.Z_NE = (resample(RawData.data.NE.dFF0_z.F465,ProcData.notes.dsFs,ProcData.notes.TDT.DataFs));
-    ProcData.data.GFP.Z_NE = ProcData.data.GFP.Z_NE(1:dsExpectedLength);
+        % ---------------- dFF0_z -> Z_*
+        tmp = resample(RawData.data.(hemi).dFF0_z.(chan),ProcData.notes.dsFs,ProcData.notes.TDT.DataFs);
+        ProcData.data.(sigName).(['Z_' hemi]) = tmp(1:dsExpectedLength);
 
-    ProcData.data.Isos.Z_ACh = (resample(RawData.data.ACh.dFF0_z.F405,ProcData.notes.dsFs,ProcData.notes.TDT.DataFs));
-    ProcData.data.Isos.Z_ACh = ProcData.data.Isos.Z_ACh(1:dsExpectedLength);
-    ProcData.data.Isos.Z_NE = (resample(RawData.data.NE.dFF0_z.F405,ProcData.notes.dsFs,ProcData.notes.TDT.DataFs));
-    ProcData.data.Isos.Z_NE = ProcData.data.Isos.Z_NE(1:dsExpectedLength);
+        % ---------------- dFF0_p -> P_*
+        tmp = resample(RawData.data.(hemi).dFF0_p.(chan),ProcData.notes.dsFs,ProcData.notes.TDT.DataFs);
+        ProcData.data.(sigName).(['P_' hemi]) = tmp(1:dsExpectedLength);
 
-    % Percentage
-    ProcData.data.CBV.P_ACh = (resample(RawData.data.ACh.dFF0_p.F560,ProcData.notes.dsFs,ProcData.notes.TDT.DataFs));
-    ProcData.data.CBV.P_ACh = ProcData.data.CBV.P_ACh(1:dsExpectedLength);
-    ProcData.data.CBV.P_NE = (resample(RawData.data.NE.dFF0_p.F560,ProcData.notes.dsFs,ProcData.notes.TDT.DataFs));
-    ProcData.data.CBV.P_NE = ProcData.data.CBV.P_NE(1:dsExpectedLength);
+        % % ---------------- expC_z -> Z_*_E
+        % tmp = resample(RawData.data.(hemi).expC_z.(chan),ProcData.notes.dsFs,ProcData.notes.TDT.DataFs);
+        % ProcData.data.(sigName).(['Z_' hemi '_E']) = tmp(1:dsExpectedLength);
 
-    ProcData.data.GFP.P_ACh = (resample(RawData.data.ACh.dFF0_p.F465,ProcData.notes.dsFs,ProcData.notes.TDT.DataFs));
-    ProcData.data.GFP.P_ACh = ProcData.data.GFP.P_ACh(1:dsExpectedLength);
-    ProcData.data.GFP.P_NE = (resample(RawData.data.NE.dFF0_p.F465,ProcData.notes.dsFs,ProcData.notes.TDT.DataFs));
-    ProcData.data.GFP.P_NE = ProcData.data.GFP.P_NE(1:dsExpectedLength);
+        % ---------------- expC_p -> P_*_E
+        tmp = resample(RawData.data.(hemi).expC_p.(chan),ProcData.notes.dsFs,ProcData.notes.TDT.DataFs);
+        ProcData.data.(sigName).(['P_' hemi '_E']) = tmp(1:dsExpectedLength);
+    end
+end
 
-    ProcData.data.Isos.P_ACh = (resample(RawData.data.ACh.dFF0_p.F405,ProcData.notes.dsFs,ProcData.notes.TDT.DataFs));
-    ProcData.data.Isos.P_ACh = ProcData.data.Isos.P_ACh(1:dsExpectedLength);
-    ProcData.data.Isos.P_NE = (resample(RawData.data.NE.dFF0_p.F405,ProcData.notes.dsFs,ProcData.notes.TDT.DataFs));
-    ProcData.data.Isos.P_NE = ProcData.data.Isos.P_NE(1:dsExpectedLength);
     %% process neural data into its various forms.
     neuralDataTypes = {'cortical_LH','cortical_RH'};%,'cortical_RH','hippocampus'};
     for c = 1:length(neuralDataTypes)
@@ -135,7 +204,7 @@ for a = 1:size(rawDataFiles,1)
         load(threshfile.name)
     end
     [ok] = CheckForThreshold_FP(['binarizedWhiskersLower_' strDay],animalID);
-    if ok == 0
+    if ok == 0 
         [whiskersThresh1,whiskersThresh2] = CreateWhiskThreshold_FP(resampledWhisk,ProcData.notes.dsFs);
         Thresholds.(['binarizedWhiskersLower_' strDay]) = whiskersThresh1;
         Thresholds.(['binarizedWhiskersUpper_' strDay]) = whiskersThresh2;
@@ -198,24 +267,11 @@ for a = 1:size(rawDataFiles,1)
     ProcData.data.EMG.emgSignal = resampEMGSignal;
     %% Pupil
     if isfield(RawData.data,'Pupil')==1
-    % ProcData.data.Pupil.pupilArea = RawData.data.pupilArea; 
-    % ProcData.data.Pupil.mmarea = RawData.data.pupilmmArea;
     ProcData.data.Pupil.Diameter = RawData.data.pupilDiameter;
 
         if isfield(RawData.data,'pupilMovement')==1
              ProcData.data.Pupil.Movement = RawData.data.pupilMovement;    
         end
-    % ProcData.data.Pupil.mmDiameter = RawData.data.pupilmmDiameter;
-
-    % ProcData.data.Pupil.Major = RawData.data.pupilpatchMajor;
-    % ProcData.data.Pupil.Minor = RawData.data.pupilpatchMinor;
-    % ProcData.data.Pupil.CentroidX = RawData.data.pupilpatchCentroidX;
-    % ProcData.data.Pupil.CentroidY = RawData.data.pupilpatchCentroidY;
-
-%     ProcData.data.Pupil.blinkFrames = RawData.data.Pupil.blinkFrames;
-    % ProcData.data.Pupil.blinkInds = RawData.data.Pupil.blinkInds;
-    % ProcData.data.Pupil.eyeROI = RawData.data.Pupil.eyeROI;
-    % ProcData.data.Pupil.firstFrame = RawData.data.Pupil.firstFrame;
     end
     %% save the processed data
     save(procDataFile,'ProcData','-v7.3')

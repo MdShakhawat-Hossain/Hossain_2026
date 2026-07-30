@@ -18,30 +18,30 @@ for aa = 1:length(FPanimalIDs)
     animalID = FPanimalIDs{1,aa};
         for dd = 1:length(solenoidNames)
             solenoidName = solenoidNames{1,dd};
-            data.P_NE.(solenoidName).count(:,aa) = AnalysisResults.(animalID).OptoStim.P_NE.(solenoidName).count;
+            data.P_NE.(solenoidName).count(:,aa) = AnalysisResults.(animalID).OptoStim.Stim.P_NE.(solenoidName).count;
             % mean
-            data.P_NE.(solenoidName).CBV(:,aa) = AnalysisResults.(animalID).OptoStim.P_NE.(solenoidName).CBV.CBV;
-            data.P_ACh.(solenoidName).CBV(:,aa) = AnalysisResults.(animalID).OptoStim.P_ACh.(solenoidName).CBV.CBV;
-            data.P_NE.(solenoidName).GFP(:,aa) = AnalysisResults.(animalID).OptoStim.P_NE.(solenoidName).GFP.GFP;
-            data.P_ACh.(solenoidName).GFP(:,aa) = AnalysisResults.(animalID).OptoStim.P_ACh.(solenoidName).GFP.GFP;
+            data.P_NE.(solenoidName).CBV(:,aa) = AnalysisResults.(animalID).OptoStim.Stim.P_NE.(solenoidName).CBV.CBV;
+            data.P_ACh.(solenoidName).CBV(:,aa) = AnalysisResults.(animalID).OptoStim.Stim.P_ACh.(solenoidName).CBV.CBV;
+            data.P_NE.(solenoidName).GFP(:,aa) = AnalysisResults.(animalID).OptoStim.Stim.P_NE.(solenoidName).GFP.GFP;
+            data.P_ACh.(solenoidName).GFP(:,aa) = AnalysisResults.(animalID).OptoStim.Stim.P_ACh.(solenoidName).GFP.GFP;
             %std
-            data.P_NE.(solenoidName).CBV_std(:,aa) = AnalysisResults.(animalID).OptoStim.P_NE.(solenoidName).CBV.CBVStD;
-            data.P_ACh.(solenoidName).CBV_std(:,aa) = AnalysisResults.(animalID).OptoStim.P_ACh.(solenoidName).CBV.CBVStD;
-            data.P_NE.(solenoidName).GFP_std(:,aa) = AnalysisResults.(animalID).OptoStim.P_NE.(solenoidName).GFP.GFPStD;
-            data.P_ACh.(solenoidName).GFP_std(:,aa) = AnalysisResults.(animalID).OptoStim.P_ACh.(solenoidName).GFP.GFPStD;
+            data.P_NE.(solenoidName).CBV_std(:,aa) = AnalysisResults.(animalID).OptoStim.Stim.P_NE.(solenoidName).CBV.CBVStD;
+            data.P_ACh.(solenoidName).CBV_std(:,aa) = AnalysisResults.(animalID).OptoStim.Stim.P_ACh.(solenoidName).CBV.CBVStD;
+            data.P_NE.(solenoidName).GFP_std(:,aa) = AnalysisResults.(animalID).OptoStim.Stim.P_NE.(solenoidName).GFP.GFPStD;
+            data.P_ACh.(solenoidName).GFP_std(:,aa) = AnalysisResults.(animalID).OptoStim.Stim.P_ACh.(solenoidName).GFP.GFPStD;
             %Pupil
-            data.Pupil.(solenoidName).Diameter(:,aa) = AnalysisResults.(animalID).OptoStim.Pupil.(solenoidName).Diameter.DiameterData;  
-            data.Pupil.(solenoidName).Diameter_std(:,aa) = AnalysisResults.(animalID).OptoStim.Pupil.(solenoidName).Diameter.DiameterStD;  
+            data.Pupil.(solenoidName).Diameter(:,aa) = AnalysisResults.(animalID).OptoStim.Stim.Pupil.(solenoidName).Diameter.DiameterData;  
+            data.Pupil.(solenoidName).Diameter_std(:,aa) = AnalysisResults.(animalID).OptoStim.Stim.Pupil.(solenoidName).Diameter.DiameterStD;  
             % neural activity
-            data.cortical_LH.(solenoidName).cortMUA(:,aa) = AnalysisResults.(animalID).OptoStim.cortical_LH.(solenoidName).MUA.corticalData;
-            data.cortical_LH.(solenoidName).cortGam(:,aa) = AnalysisResults.(animalID).OptoStim.cortical_LH.(solenoidName).Gam.corticalData;
-            data.cortical_LH.(solenoidName).timeVector(:,aa) = AnalysisResults.(animalID).OptoStim.cortical_LH.(solenoidName).timeVector;
-            data.cortical_LH.(solenoidName).cortS_LH(:,:,aa) = AnalysisResults.(animalID).OptoStim.cortical_LH.(solenoidName).ECoG.corticalS_LH;
-            data.cortical_LH.(solenoidName).cortS_LH_Gam(:,:,aa) = AnalysisResults.(animalID).OptoStim.cortical_LH.(solenoidName).ECoG.corticalS_LH(49:end,20:23);
-            % data.cortical_RH.(solenoidName).cortS_RH(:,:,aa) = AnalysisResults.(animalID).OptoStim.cortical_LH.(solenoidName).ECoG.corticalS_RH;
-            % data.cortical_RH.(solenoidName).cortS_RH_Gam(:,:,aa) = AnalysisResults.(animalID).OptoStim.cortical_LH.(solenoidName).ECoG.corticalS_RH(49:end,20:23);
-            data.cortical_LH.(solenoidName).T(:,aa) = AnalysisResults.(animalID).OptoStim.cortical_LH.(solenoidName).ECoG.T;
-            data.cortical_LH.(solenoidName).F(:,aa) = AnalysisResults.(animalID).OptoStim.cortical_LH.(solenoidName).ECoG.F;
+            data.cortical_LH.(solenoidName).cortMUA(:,aa) = AnalysisResults.(animalID).OptoStim.Stim.cortical_LH.(solenoidName).MUA.corticalData;
+            data.cortical_LH.(solenoidName).cortGam(:,aa) = AnalysisResults.(animalID).OptoStim.Stim.cortical_LH.(solenoidName).Gam.corticalData;
+            data.cortical_LH.(solenoidName).timeVector(:,aa) = AnalysisResults.(animalID).OptoStim.Stim.cortical_LH.(solenoidName).timeVector;
+            data.cortical_LH.(solenoidName).cortS_LH(:,:,aa) = AnalysisResults.(animalID).OptoStim.Stim.cortical_LH.(solenoidName).ECoG.corticalS_LH;
+            data.cortical_LH.(solenoidName).cortS_LH_Gam(:,:,aa) = AnalysisResults.(animalID).OptoStim.Stim.cortical_LH.(solenoidName).ECoG.corticalS_LH(49:end,20:23);
+            % data.cortical_RH.(solenoidName).cortS_RH(:,:,aa) = AnalysisResults.(animalID).OptoStim.Stim.cortical_LH.(solenoidName).ECoG.corticalS_RH;
+            % data.cortical_RH.(solenoidName).cortS_RH_Gam(:,:,aa) = AnalysisResults.(animalID).OptoStim.Stim.cortical_LH.(solenoidName).ECoG.corticalS_RH(49:end,20:23);
+            data.cortical_LH.(solenoidName).T(:,aa) = AnalysisResults.(animalID).OptoStim.Stim.cortical_LH.(solenoidName).ECoG.T;
+            data.cortical_LH.(solenoidName).F(:,aa) = AnalysisResults.(animalID).OptoStim.Stim.cortical_LH.(solenoidName).ECoG.F;
         end
 end
 % extract the raw signals
@@ -50,18 +50,18 @@ for aa = 1:length(FPanimalIDs)
         for dd = 1:length(solenoidNames)
             solenoidName = solenoidNames{1,dd};
             % the size of the matrix
-            MatLength = size(AnalysisResults.(animalID).OptoStim.P_NE.(solenoidName).CBV.CBVRaw,1);
+            MatLength = size(AnalysisResults.(animalID).OptoStim.Stim.P_NE.(solenoidName).CBV.CBVRaw,1);
             if aa == 1
                 DataLength = 0;
             else
                 DataLength = size(data.P_NE.(solenoidName).CBVRaw,1);
             end
             % mean
-            data.P_NE.(solenoidName).CBVRaw(DataLength+1:DataLength+MatLength,:) = AnalysisResults.(animalID).OptoStim.P_NE.(solenoidName).CBV.CBVRaw;
-            data.P_ACh.(solenoidName).CBVRaw(DataLength+1:DataLength+MatLength,:) = AnalysisResults.(animalID).OptoStim.P_ACh.(solenoidName).CBV.CBVRaw;
-            data.P_NE.(solenoidName).GFPRaw(DataLength+1:DataLength+MatLength,:) = AnalysisResults.(animalID).OptoStim.P_NE.(solenoidName).GFP.GFPRaw;
-            data.P_ACh.(solenoidName).GFPRaw(DataLength+1:DataLength+MatLength,:) = AnalysisResults.(animalID).OptoStim.P_ACh.(solenoidName).GFP.GFPRaw;
-            data.Pupil.(solenoidName).DiameterRaw(DataLength+1:DataLength+MatLength,:) = AnalysisResults.(animalID).OptoStim.Pupil.(solenoidName).Diameter.DiameterRaw;
+            data.P_NE.(solenoidName).CBVRaw(DataLength+1:DataLength+MatLength,:) = AnalysisResults.(animalID).OptoStim.Stim.P_NE.(solenoidName).CBV.CBVRaw;
+            data.P_ACh.(solenoidName).CBVRaw(DataLength+1:DataLength+MatLength,:) = AnalysisResults.(animalID).OptoStim.Stim.P_ACh.(solenoidName).CBV.CBVRaw;
+            data.P_NE.(solenoidName).GFPRaw(DataLength+1:DataLength+MatLength,:) = AnalysisResults.(animalID).OptoStim.Stim.P_NE.(solenoidName).GFP.GFPRaw;
+            data.P_ACh.(solenoidName).GFPRaw(DataLength+1:DataLength+MatLength,:) = AnalysisResults.(animalID).OptoStim.Stim.P_ACh.(solenoidName).GFP.GFPRaw;
+            data.Pupil.(solenoidName).DiameterRaw(DataLength+1:DataLength+MatLength,:) = AnalysisResults.(animalID).OptoStim.Stim.Pupil.(solenoidName).Diameter.DiameterRaw;
         end
 end
 
@@ -185,24 +185,108 @@ for ff = 1:length(compDataTypes)
 
 end
 %% plot the response
+%{
 summaryFigureN = figure ;
 % Subplot 1
 % Opto
 ax1 = subplot(3,1,1);
+p1= plot(data.Opto.mean_timeVector,data.Opto.P_AChCBVRaw,'-','color',[0.8500 0.3250 0.0980],'LineWidth',.5);
+xlim([-5 15])
+axis square
+ax2 = subplot(3,1,2);
+p2= plot(data.Opto.mean_timeVector,data.Opto.P_NECBVRaw,'-','color',[0.6350 0.0780 0.1840],'LineWidth',.5);
+xlim([-5 15])
+axis square
+
+ylabel('CBV \DeltaF/F (%)')
+
+ax3 = subplot(3,1,3);
+
+p3= plot(data.Opto.mean_timeVector,data.Opto.PupilDiameterRaw,'-','color','k','LineWidth',.5);
+ylabel('Diameter (Z)')
+
+xline(0,'-',{'Start'});
+xline(5,'-',{'End'});
+title('OptoStimulus Evoked Response')
+xlim([-5 15])
+axis square
+
+% ax4 = subplot(5,1,4);
+% % NE
+% p4 = plot(data.Opto.mean_timeVector,data.Opto.P_NEGFPRaw,'-','color',[0.4660 0.6740 0.1880],'LineWidth',2);
+% xlim([-5 15])
+% axis square
+% 
+% 
+% ax5 = subplot(5,1,5);
+% %ACh
+% p5 = plot(data.Opto.mean_timeVector,data.Opto.P_AChGFPRaw,'-','color',[0 0.4470 0.7410],'LineWidth',2);
+% ylabel('\DeltaF/F')
+% axis square
+
+% ax1.YAxis(1).Color = 'r';
+% ax1.YAxis(2).Color = 'k';
+xlabel('Peri-stimulus time (s)')
+% legend([p1,p2,p3,p4,p5],'Contra', 'Ipsi','Pupil','Ipsi GCaMP','Contra GCaMP','Location','best')
+
+% legend([p3,p4,pV],'NE', 'ACh','CBV')
+set(gca,'box','off')
+ax1.TickLength = [0.03,0.03];
+% ylim([-0.5 3]);
+xlim([-5 15])
+
+%% Axes properties
+% linkaxes([ax1,ax2,ax3,ax4,ax5],'x')
+linkaxes([ax1,ax2,ax3],'x')
+ax1Pos = get(ax1,'position');
+ax2Pos = get(ax2,'position');
+ax3Pos = get(ax3,'position');
+% ax4Pos = get(ax4,'position');
+% ax5Pos = get(ax5,'position');
+
+ax2Pos(3:4) = ax1Pos(3:4);
+ax3Pos(3:4) = ax2Pos(3:4);
+% ax4Pos(3:4) = ax1Pos(3:4);
+% ax5Pos(3:4) = ax2Pos(3:4);
+
+set(ax1,'position',ax1Pos);
+set(ax2,'position',ax2Pos);
+set(ax3,'position',ax3Pos);
+% set(ax4,'position',ax4Pos);
+% set(ax5,'position',ax5Pos);
+    %% save figure(s)
+    if strcmp(saveFigs,'y') == true
+        if firstHrs == "false"
+            dirpath = [rootFolder delim 'Summary Figures and Structures' delim 'MATLAB Analysis Figures' delim];
+        elseif firstHrs == "true"
+            dirpath = [rootFolder delim 'Summary Figures and Structures' delim 'MATLAB Analysis Figures' delim];
+        end    
+        if ~exist(dirpath,'dir')
+            mkdir(dirpath);
+        end
+        savefig(summaryFigureN,[dirpath ManipulationType '_' 'OptoStim_Response']); %animalID   
+        set(summaryFigureN,'PaperPositionMode','auto');
+        print('-painters','-dpdf','-fillpage',[dirpath ManipulationType '_'  'OptoStim_Response']) % animalID _NoSleep NoSleep_
+        close 
+    end
+%}
+    %% plot the response
+summaryFigureQ = figure ;
+% Subplot 1
+% Opto
+ax1 = subplot(1,1,1);
 p1= plot(data.Opto.mean_timeVector,data.Opto.P_AChCBV_Mean,'-','color',[0.8500 0.3250 0.0980],'LineWidth',2);
 hold on
 NEn =  data.Opto.P_AChCBV_Mean + data.Opto.P_AChCBV_yCI95;
 patch([data.Opto.mean_timeVector' fliplr(data.Opto.mean_timeVector')], [NEn(1,:) fliplr(NEn(2,:))],[0.8500 0.3250 0.0980],'FaceColor',[0.8500 0.3250 0.0980],'EdgeColor','none','LineWidth',0.1,'FaceAlpha',0.2);
 
-% plot(data.Opto.mean_timeVector,data.Opto.P_AChCBV_Mean + data.Opto.P_AChCBV_yCI95,'-','color',[0.8500 0.3250 0.0980],'LineWidth',0.10)
 
 p2= plot(data.Opto.mean_timeVector,data.Opto.P_NECBV_Mean,'-','color',[0.6350 0.0780 0.1840],'LineWidth',2);
 hold on
 NEn =  data.Opto.P_NECBV_Mean + data.Opto.P_NECBV_yCI95;
 patch([data.Opto.mean_timeVector' fliplr(data.Opto.mean_timeVector')], [NEn(1,:) fliplr(NEn(2,:))],[0.6350 0.0780 0.1840],'FaceColor',[0.6350 0.0780 0.1840],'EdgeColor','none','LineWidth',0.1,'FaceAlpha',0.2);
 
-% plot(data.Opto.mean_timeVector,data.Opto.P_NECBV_Mean + data.Opto.P_NECBV_yCI95,'-','color',[0.6350 0.0780 0.1840],'LineWidth',0.10)
-
+ylim([-0.4 0.4])
 ylabel('CBV \DeltaF/F (%)')
 
 yyaxis right
@@ -210,34 +294,35 @@ p3= plot(data.Opto.mean_timeVector,data.Opto.PupilDiameter_Mean,'-','color','k',
 hold on
 NEn =  data.Opto.PupilDiameter_Mean + data.Opto.PupilDiameter_yCI95;
 patch([data.Opto.mean_timeVector' fliplr(data.Opto.mean_timeVector')], [NEn(1,:) fliplr(NEn(2,:))],'k','FaceColor','k','EdgeColor','none','LineWidth',0.1,'FaceAlpha',0.2);
-
-% plot(data.Opto.mean_timeVector,data.Opto.PupilDiameter_Mean + data.Opto.PupilDiameter_yCI95,'-','color','k','LineWidth',0.10)
 ylabel('Diameter (Z)')
 
 xline(0,'-',{'Start'});
 xline(5,'-',{'End'});
-% pV= plot(data.Opto.mean_timeVector,data.Opto.P_CBV_Mean,'-','color','red','LineWidth',2);
-% hold on
-% plot(data.Opto.mean_timeVector,data.Opto.P_CBV_Mean + data.Contra.P_CBV_yCI95,'-','color','red','LineWidth',0.10)
+
 title('OptoStimulus Evoked Response')
+
 % NE
 p4 = plot(data.Opto.mean_timeVector,data.Opto.P_NEGFP_Mean,'-','color',[0.4660 0.6740 0.1880],'LineWidth',2);
 hold on
-plot(data.Opto.mean_timeVector,data.Opto.P_NEGFP_Mean + data.Opto.P_NEGFP_yCI95,'-','color',[0.4660 0.6740 0.1880],'LineWidth',0.10)
+NEn =  data.Opto.P_NEGFP_Mean + data.Opto.P_NEGFP_yCI95;
+patch([data.Opto.mean_timeVector' fliplr(data.Opto.mean_timeVector')], [NEn(1,:) fliplr(NEn(2,:))],[0.4660 0.6740 0.1880],'FaceColor',[0.4660 0.6740 0.1880],'EdgeColor','none','LineWidth',0.1,'FaceAlpha',0.2);
 
 %ACh
-p5 = plot(data.Opto.mean_timeVector,data.Opto.P_AChGFP_Mean,'-','color',[0 0.4470 0.7410],'LineWidth',2);
-plot(data.Opto.mean_timeVector,data.Opto.P_AChGFP_Mean + data.Opto.P_NEGFP_yCI95,'-','color',[0 0.4470 0.7410],'LineWidth',0.10)
+p5 = plot(data.Opto.mean_timeVector,data.Opto.P_AChGFP_Mean,'-','color',[0 0.4470 0.7410],'LineWidth',2); hold on
+NEn =  data.Opto.P_AChGFP_Mean + data.Opto.P_AChGFP_yCI95;
+patch([data.Opto.mean_timeVector' fliplr(data.Opto.mean_timeVector')], [NEn(1,:) fliplr(NEn(2,:))],[0 0.4470 0.7410],'FaceColor',[0 0.4470 0.7410],'EdgeColor','none','LineWidth',0.1,'FaceAlpha',0.2);
+
+ylim([-2 5])
 ylabel('\DeltaF/F')
 axis square
 
-% ACh - NE
-% pq = plot(data.Opto.mean_timeVector, (data.Opto.P_AChGFP_Mean - data.Opto.P_NEGFP_Mean),'-','color',[0 0.2 0.1],'LineWidth',2);
 
 ax1.YAxis(1).Color = 'r';
 ax1.YAxis(2).Color = 'k';
 xlabel('Peri-stimulus time (s)')
 % legend([p1],'CBV LH')
+% legend([p2,p3,p4],'Ipsi','Pupil','Ipsi GCaMP','Location','best')
+
 legend([p1,p2,p3,p4,p5],'Contra', 'Ipsi','Pupil','Ipsi GCaMP','Contra GCaMP','Location','best')
 
 % legend([p3,p4,pV],'NE', 'ACh','CBV')
@@ -246,6 +331,7 @@ ax1.TickLength = [0.03,0.03];
 % ylim([-0.5 3]);
 xlim([-5 15])
 %% ECoG Spectrogram LH
+%{
 ax2 = subplot(3,1,2);
 imagesc(data.Opto.mean_T,data.Opto.mean_F,data.Opto.mean_CortS_LH)
 title('ECoG LH')
@@ -290,6 +376,8 @@ ax2Pos(3:4) = ax1Pos(3:4);
 set(ax1,'position',ax1Pos);
 set(ax2,'position',ax2Pos);
 % set(ax3,'position',ax3Pos);
+
+%}
     %% save figure(s)
     if strcmp(saveFigs,'y') == true
         if firstHrs == "false"
@@ -300,9 +388,9 @@ set(ax2,'position',ax2Pos);
         if ~exist(dirpath,'dir')
             mkdir(dirpath);
         end
-        savefig(summaryFigureN,[dirpath ManipulationType '_' 'OptoStim_Response_CI_ACh_NE']); %animalID   
-        set(summaryFigureN,'PaperPositionMode','auto');
-        print('-painters','-dpdf','-fillpage',[dirpath ManipulationType '_'  'OptoStim_Response_CI_ACh_NE']) % animalID _NoSleep NoSleep_
+        savefig(summaryFigureQ,[dirpath ManipulationType '_' 'OptoStim_Response_CI']); %animalID   
+        set(summaryFigureQ,'PaperPositionMode','auto');
+        print('-painters','-dpdf','-fillpage',[dirpath ManipulationType '_'  'OptoStim_Response_CI']) % animalID _NoSleep NoSleep_
         close 
     end
 end

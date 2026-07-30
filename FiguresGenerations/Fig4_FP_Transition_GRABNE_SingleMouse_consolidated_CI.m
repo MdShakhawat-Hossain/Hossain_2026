@@ -116,203 +116,53 @@ for cc = 1:length(transitions)
     % data.(transition).mean_LH_Cort = mean(data.(transition).LH_Cort,3)*100;
 end
 T1 = -30 + (1/30):(1/30):30;
-%% Fig. 4 Plot CBV and GFP Transition with Cortical LFPs
-summaryFigure_D = figure('Name','Fig4 GFP vs CBV');
-sgtitle('Blood Volume and Neuromodulators Transition')
-%% Awake to NREM
+%% Plot CBV and GFP Transition with Cortical LFPs
+summaryFigure_D = figure('Name','Sleep Transition');
+%% Utility function
+symmetric_ylim = @(data) [-1,1]*max(abs(data(:)));
+%% --------- Precompute shared y-limits ---------
+% Awake <-> NREM
+CBV_lim_aw = symmetric_ylim([data.AWAKEtoNREM.CBV_Mean + data.AWAKEtoNREM.CBV_yCI95, ...
+                             data.NREMtoAWAKE.CBV_Mean + data.NREMtoAWAKE.CBV_yCI95]);
+NEACh_lim_aw = symmetric_ylim([data.AWAKEtoNREM.NEGFP_Mean + data.AWAKEtoNREM.NEGFP_yCI95, ...
+                               data.AWAKEtoNREM.AChGFP_Mean + data.AWAKEtoNREM.AChGFP_yCI95, ...
+                               data.NREMtoAWAKE.NEGFP_Mean + data.NREMtoAWAKE.NEGFP_yCI95, ...
+                               data.NREMtoAWAKE.AChGFP_Mean + data.NREMtoAWAKE.AChGFP_yCI95]);
 
-% Blood Volume and NE, ACh
-    ax1 = subplot(2,2,1);
-    % p1 = plot(T1,data.AWAKEtoNREM.AChCBV_Mean,'-','color',[0.8500 0.3250 0.0980],'LineWidth',2);
-    % hold on
-    % plot(T1,data.AWAKEtoNREM.AChCBV_Mean + data.AWAKEtoNREM.AChCBV_yCI95,'-','color',[0.8500 0.3250 0.0980],'LineWidth',0.1);
-    % ylabel({'\DeltaF/F (%)'})
-    % 
-    % p4 = plot(T1,data.AWAKEtoNREM.NECBV_Mean,'-','color',[0.6350 0.0780 0.1840],'LineWidth',2);
-    % hold on
-    % plot(T1,data.AWAKEtoNREM.NECBV_Mean + data.AWAKEtoNREM.NECBV_yCI95,'-','color',[0.6350 0.0780 0.1840],'LineWidth',0.1);
-    % ylabel({'\DeltaF/F (%)'})
-    
-    pC = plot(T1,data.AWAKEtoNREM.CBV_Mean,'-','color',[0.8500 0.3250 0.0980],'LineWidth',2);
-    hold on
-    kn =  data.AWAKEtoNREM.CBV_Mean + data.AWAKEtoNREM.CBV_yCI95;
-    patch([T1 fliplr(T1)], [kn(1,:) fliplr(kn(2,:))], [0.8500 0.3250 0.0980],'FaceColor',[0.8500 0.3250 0.0980],'EdgeColor','none','LineWidth',0.1,'FaceAlpha',0.2);
+% NREM <-> REM
+CBV_lim_rem = symmetric_ylim([data.NREMtoREM.CBV_Mean + data.NREMtoREM.CBV_yCI95, ...
+                              data.REMtoAWAKE.CBV_Mean + data.REMtoAWAKE.CBV_yCI95]);
+NEACh_lim_rem = symmetric_ylim([data.NREMtoREM.NEGFP_Mean + data.NREMtoREM.NEGFP_yCI95, ...
+                                data.NREMtoREM.AChGFP_Mean + data.NREMtoREM.AChGFP_yCI95, ...
+                                data.REMtoAWAKE.NEGFP_Mean + data.REMtoAWAKE.NEGFP_yCI95, ...
+                                data.REMtoAWAKE.AChGFP_Mean + data.REMtoAWAKE.AChGFP_yCI95]);
+%% -------- Subplots --------
+cbvColor = [0.6350 0.0780 0.1840];
+neColor  = [0.4660 0.6740 0.1880];
+achColor = [0 0.4470 0.7410];
 
-    
-    ylabel({'\DeltaF/F (%)'})
-    ylim([-0.5 0.5])
-    yticks(-.5:.25:.5)
-        
-    yyaxis right
-    p2 =  plot(T1,data.AWAKEtoNREM.NEGFP_Mean,'-','color',[0.4660 0.6740 0.1880],'LineWidth',2);
-    hold on
-    NEn =  data.AWAKEtoNREM.NEGFP_Mean+ data.AWAKEtoNREM.NEGFP_yCI95;
-    patch([T1 fliplr(T1)], [NEn(1,:) fliplr(NEn(2,:))],[0.4660 0.6740 0.1880],'FaceColor',[0.4660 0.6740 0.1880],'EdgeColor','none','LineWidth',0.1,'FaceAlpha',0.2);
-   
-    p3 =  plot(T1,data.AWAKEtoNREM.AChGFP_Mean,'-','color',[0 0.4470 0.7410],'LineWidth',2);
-    hold on
-    NEn =  data.AWAKEtoNREM.AChGFP_Mean+ data.AWAKEtoNREM.AChGFP_yCI95;
-    patch([T1 fliplr(T1)], [NEn(1,:) fliplr(NEn(2,:))],[0 0.4470 0.7410],'FaceColor',[0 0.4470 0.7410],'EdgeColor','none','LineWidth',0.1,'FaceAlpha',0.2);
-    ylim([-4 4])
-    yticks(-4:1:4)
-    xline(0);
-       
-    ylabel({'\DeltaF/F (%)'})
-    xlabel({'Time (s)'})
-        
-    legend([p2,p3,pC],'NE','ACh','CBV','Location','northeast','FontSize',5)
-        % legend([p1,p4,p2,p3,pq,pC],'CBV LH','CBV RH','NE','ACh','ACh-NE','CBV','Location','northeast','FontSize',5)
-    xlim([-30,30])
-    title('Awake to NREM')
-    set(gca,'box','off')
-    ax1.YAxis(1).Color = [0.8500 0.3250 0.0980];
-    ax1.YAxis(2).Color = [0.4660 0.6740 0.1880];
-    axis square
-%% NREM to Awake
-    ax2 = subplot(2,2,2);
+% (1,1) Awake→NREM
+ax1 = subplot(2,2,1);
+plotTransition(ax1,T1,data.AWAKEtoNREM,'Awake to NREM',cbvColor,neColor,achColor, ...
+               CBV_lim_aw,NEACh_lim_aw,{[0 0 0],[0.3216 0.7373 0.9216]},true,0);
 
-% Blood Volume and NE, ACh
-    % p1 = plot(T1,data.NREMtoAWAKE.AChCBV_Mean,'-','color',[0.8500 0.3250 0.0980],'LineWidth',2);
-    % hold on
-    % plot(T1,data.NREMtoAWAKE.AChCBV_Mean + data.NREMtoAWAKE.AChCBV_yCI95,'-','color',[0.8500 0.3250 0.0980],'LineWidth',0.1);
-    % ylabel({'\DeltaF/F (%)'})
-    % 
-    % p4 = plot(T1,data.NREMtoAWAKE.NECBV_Mean,'-','color',[0.6350 0.0780 0.1840],'LineWidth',2);
-    % hold on
-    % plot(T1,data.NREMtoAWAKE.NECBV_Mean + data.NREMtoAWAKE.NECBV_yCI95,'-','color',[0.6350 0.0780 0.1840],'LineWidth',0.1);
-    % ylabel({'\DeltaF/F (%)'})
-    
-    pC = plot(T1,data.NREMtoAWAKE.CBV_Mean,'-','color',[0.8500 0.3250 0.0980],'LineWidth',2);
-    hold on
-    kn =  data.NREMtoAWAKE.CBV_Mean + data.NREMtoAWAKE.CBV_yCI95;
-    patch([T1 fliplr(T1)], [kn(1,:) fliplr(kn(2,:))], [0.8500 0.3250 0.0980],'FaceColor',[0.8500 0.3250 0.0980],'EdgeColor','none','LineWidth',0.1,'FaceAlpha',0.2);
-    
-    ylabel({'\DeltaF/F (%)'})
-    ylim([-0.5 0.5])
-    yticks(-.5:.25:.5)
-        
-    yyaxis right
-    p2 =  plot(T1,data.NREMtoAWAKE.NEGFP_Mean,'-','color',[0.4660 0.6740 0.1880],'LineWidth',2);
-    hold on
-    NEn =  data.NREMtoAWAKE.NEGFP_Mean+ data.NREMtoAWAKE.NEGFP_yCI95;
-    patch([T1 fliplr(T1)], [NEn(1,:) fliplr(NEn(2,:))],[0.4660 0.6740 0.1880],'FaceColor',[0.4660 0.6740 0.1880],'EdgeColor','none','LineWidth',0.1,'FaceAlpha',0.2);
- 
-    p3 =  plot(T1,data.NREMtoAWAKE.AChGFP_Mean,'-','color',[0 0.4470 0.7410],'LineWidth',2);
-    hold on
-    NEn =  data.NREMtoAWAKE.AChGFP_Mean+ data.NREMtoAWAKE.AChGFP_yCI95;
-    patch([T1 fliplr(T1)], [NEn(1,:) fliplr(NEn(2,:))],[0 0.4470 0.7410],'FaceColor',[0 0.4470 0.7410],'EdgeColor','none','LineWidth',0.1,'FaceAlpha',0.2);
-    ylim([-4 4])
-    yticks(-4:1:4)
-    xline(0);
-        
-    ylabel({'\DeltaF/F (%)'})
-    xlabel({'Time (s)'})        
-    xlim([-30,30])
-    title('NREM to Awake')
-    set(gca,'box','off')
-    ax2.YAxis(1).Color = [0.8500 0.3250 0.0980];
-    ax2.YAxis(2).Color = [0.4660 0.6740 0.1880];
-    axis square
-%% if REM transitions are available plot those data
+% (1,2) NREM→Awake
+ax2 = subplot(2,2,2);
+plotTransition(ax2,T1,data.NREMtoAWAKE,'NREM to Awake',cbvColor,neColor,achColor, ...
+               CBV_lim_aw,NEACh_lim_aw,{[0.3216 0.7373 0.9216],[0 0 0]},true,1);
+
+% (2,1) NREM→REM
 if isfield(data,'NREMtoREM')
-    % NREM to REM
-    
-    % Blood Volume and NE, ACh
     ax3 = subplot(2,2,3);
-
-% Blood Volume and NE, ACh
-    % p1 = plot(T1,data.NREMtoREM.AChCBV_Mean,'-','color',[0.8500 0.3250 0.0980],'LineWidth',2);
-    % hold on
-    % plot(T1,data.NREMtoREM.AChCBV_Mean + data.NREMtoREM.AChCBV_yCI95,'-','color',[0.8500 0.3250 0.0980],'LineWidth',0.1);
-    % ylabel({'\DeltaF/F (%)'})
-    % 
-    % p4 = plot(T1,data.NREMtoREM.NECBV_Mean,'-','color',[0.6350 0.0780 0.1840],'LineWidth',2);
-    % hold on
-    % plot(T1,data.NREMtoREM.NECBV_Mean + data.NREMtoREM.NECBV_yCI95,'-','color',[0.6350 0.0780 0.1840],'LineWidth',0.1);
-    % ylabel({'\DeltaF/F (%)'})
-    
-    pC = plot(T1,data.NREMtoREM.CBV_Mean,'-','color',[0.8500 0.3250 0.0980],'LineWidth',2);
-    hold on
-    kn =  data.NREMtoREM.CBV_Mean + data.NREMtoREM.CBV_yCI95;
-    patch([T1 fliplr(T1)], [kn(1,:) fliplr(kn(2,:))], [0.8500 0.3250 0.0980],'FaceColor',[0.8500 0.3250 0.0980],'EdgeColor','none','LineWidth',0.1,'FaceAlpha',0.2);
-
-    % plot(T1,data.NREMtoREM.CBV_Mean + data.NREMtoREM.CBV_yCI95,'-','color',[0.8500 0.3250 0.0980],'LineWidth',0.1);
-    
-    ylabel({'\DeltaF/F (%)'})
-    ylim([-3 3])
-    yticks(-3:.5:3)
-        
-    yyaxis right
-    p2 =  plot(T1,data.NREMtoREM.NEGFP_Mean,'-','color',[0.4660 0.6740 0.1880],'LineWidth',2);
-    hold on
-    NEn =  data.NREMtoREM.NEGFP_Mean+ data.NREMtoREM.NEGFP_yCI95;
-    patch([T1 fliplr(T1)], [NEn(1,:) fliplr(NEn(2,:))],[0.4660 0.6740 0.1880],'FaceColor',[0.4660 0.6740 0.1880],'EdgeColor','none','LineWidth',0.1,'FaceAlpha',0.2);
-
-    p3 =  plot(T1,data.NREMtoREM.AChGFP_Mean,'-','color',[0 0.4470 0.7410],'LineWidth',2);
-    hold on
-    NEn =  data.NREMtoREM.AChGFP_Mean+ data.NREMtoREM.AChGFP_yCI95;
-    patch([T1 fliplr(T1)], [NEn(1,:) fliplr(NEn(2,:))],[0 0.4470 0.7410],'FaceColor',[0 0.4470 0.7410],'EdgeColor','none','LineWidth',0.1,'FaceAlpha',0.2);
-    ylim([-9 6])
-    yticks(-9:1:6)
-    xline(0);
-        
-    ylabel({'\DeltaF/F (%)'})
-    xlabel({'Time (s)'})
-
-    xlim([-30,30])
-    title('NREM to REM')
-    set(gca,'box','off')
-    ax3.YAxis(1).Color = [0.8500 0.3250 0.0980];
-    ax3.YAxis(2).Color = [0.4660 0.6740 0.1880];
-    axis square
+    plotTransition(ax3,T1,data.NREMtoREM,'NREM to REM',cbvColor,neColor,achColor, ...
+                   CBV_lim_rem,NEACh_lim_rem,{[0.3216 0.7373 0.9216],[0.9176 0.1412 0.1529]},true,0);
 end
-if isfield(data,'REMtoAWAKE')
-    %% REM to Awake
-    ax4 = subplot(2,2,4);
-    
-% Blood Volume and NE, ACh
-    % p1 = plot(T1,data.REMtoAWAKE.AChCBV_Mean,'-','color',[0.8500 0.3250 0.0980],'LineWidth',2);
-    % hold on
-    % plot(T1,data.REMtoAWAKE.AChCBV_Mean + data.REMtoAWAKE.AChCBV_yCI95,'-','color',[0.8500 0.3250 0.0980],'LineWidth',0.1);
-    % ylabel({'\DeltaF/F (%)'})
-    % 
-    % p4 = plot(T1,data.REMtoAWAKE.NECBV_Mean,'-','color',[0.6350 0.0780 0.1840],'LineWidth',2);
-    % hold on
-    % plot(T1,data.REMtoAWAKE.NECBV_Mean + data.REMtoAWAKE.NECBV_yCI95,'-','color',[0.6350 0.0780 0.1840],'LineWidth',0.1);
-    % ylabel({'\DeltaF/F (%)'})
-    
-    pC = plot(T1,data.REMtoAWAKE.CBV_Mean,'-','color',[0.8500 0.3250 0.0980],'LineWidth',2);
-    hold on
-    kn =  data.REMtoAWAKE.CBV_Mean + data.REMtoAWAKE.CBV_yCI95;
-    patch([T1 fliplr(T1)], [kn(1,:) fliplr(kn(2,:))], [0.8500 0.3250 0.0980],'FaceColor',[0.8500 0.3250 0.0980],'EdgeColor','none','LineWidth',0.1,'FaceAlpha',0.2);
-    
-    ylabel({'\DeltaF/F (%)'})
-    ylim([-3 3])
-    yticks(-3:.5:3)
-        
-    yyaxis right
-    p2 =  plot(T1,data.REMtoAWAKE.NEGFP_Mean,'-','color',[0.4660 0.6740 0.1880],'LineWidth',2);
-    hold on
-    NEn =  data.REMtoAWAKE.NEGFP_Mean+ data.REMtoAWAKE.NEGFP_yCI95;
-    patch([T1 fliplr(T1)], [NEn(1,:) fliplr(NEn(2,:))],[0.4660 0.6740 0.1880],'FaceColor',[0.4660 0.6740 0.1880],'EdgeColor','none','LineWidth',0.1,'FaceAlpha',0.2);
-    
-    p3 =  plot(T1,data.REMtoAWAKE.AChGFP_Mean,'-','color',[0 0.4470 0.7410],'LineWidth',2);
-    hold on
-    NEn =  data.REMtoAWAKE.AChGFP_Mean+ data.REMtoAWAKE.AChGFP_yCI95;
-    patch([T1 fliplr(T1)], [NEn(1,:) fliplr(NEn(2,:))],[0 0.4470 0.7410],'FaceColor',[0 0.4470 0.7410],'EdgeColor','none','LineWidth',0.1,'FaceAlpha',0.2);
-    ylim([-9 6])
-    yticks(-9:1:6)
-    xline(0);
-        
-    ylabel({'\DeltaF/F (%)'})
-    xlabel({'Time (s)'})
 
-    xlim([-30,30])
-    title('REM to Awake')
-    set(gca,'box','off')
-    ax4.YAxis(1).Color = [0.8500 0.3250 0.0980];
-    ax4.YAxis(2).Color = [0.4660 0.6740 0.1880];
-    axis square
+% (2,2) REM→Awake
+if isfield(data,'REMtoAWAKE')
+    ax4 = subplot(2,2,4);
+    plotTransition(ax4,T1,data.REMtoAWAKE,'REM to Awake',cbvColor,neColor,achColor, ...
+                   CBV_lim_rem,NEACh_lim_rem,{[0.9176 0.1412 0.1529],[0 0 0]},true,1);
 end
 %% save figure(s)
 if strcmp(saveFigs,'y') == true
@@ -324,10 +174,105 @@ if strcmp(saveFigs,'y') == true
     if ~exist(dirpath,'dir')
         mkdir(dirpath);
     end
-    savefig(summaryFigure_D,[dirpath ManipulationType '_Transition_CBV_vs_GFP_Sleep_CI_ACh_NE']);
-    set(summaryFigure_D,'PaperPositionMode','auto');
-    print('-painters','-dpdf','-fillpage',[dirpath ManipulationType '_Transition_CBV_vs_GFP_Sleep_CI_ACh_NE'])
+    savefig(summaryFigure_D,[dirpath ManipulationType '_Transition_CBV_ACh_NE']);
+    set(summaryFigure_D,'Renderer','painters','PaperPositionMode','auto');  % force vector renderer
+    print('-painters','-dpdf','-fillpage',[dirpath ManipulationType '_Transition_CBV_ACh_NE'])
 end
-close
 
+close
 end
+%% -------- Helper: plot one transition --------
+function plotTransition(ax, T1, dat, condName, cbvColor, neColor, achColor, ...
+                        CBV_lim, NEACh_lim, transColors, legendFlag, posFlag)
+
+    axes(ax); hold on
+    Tmax = 30;
+
+    % --- CBV (yyaxis left) ---
+    yyaxis left
+    pc = plot(T1,dat.CBV_Mean,'-','color',cbvColor,'LineWidth',2);
+    kn = dat.CBV_Mean + dat.CBV_yCI95;
+    patch([T1 fliplr(T1)], [kn(1,:) fliplr(kn(2,:))], cbvColor, ...
+        'FaceColor',cbvColor,'EdgeColor','none','FaceAlpha',0.2);
+    ylabel('\DeltaF/F CBV (%)')
+    
+    % Instead of symmetric, use data-driven min/max for CBV
+    cbv_min = min(kn(:));
+    cbv_max = max(kn(:));
+    ylim([cbv_min cbv_max])
+    ax.YAxis(1).Color = cbvColor;
+
+    % --- NE & ACh (yyaxis right) ---
+    yyaxis right
+    pn = plot(T1,dat.NEGFP_Mean,'-','color',neColor,'LineWidth',2);
+    kn = dat.NEGFP_Mean + dat.NEGFP_yCI95;
+    patch([T1 fliplr(T1)], [kn(1,:) fliplr(kn(2,:))], neColor, ...
+        'FaceColor',neColor,'EdgeColor','none','FaceAlpha',0.2,'HandleVisibility','off');
+
+    pa = plot(T1,dat.AChGFP_Mean,'-','color',achColor,'LineWidth',2);
+    kn = dat.AChGFP_Mean + dat.AChGFP_yCI95;
+    patch([T1 fliplr(T1)], [kn(1,:) fliplr(kn(2,:))], achColor, ...
+        'FaceColor',achColor,'EdgeColor','none','FaceAlpha',0.2,'HandleVisibility','off');
+
+    ylabel('\DeltaF/F NE/ACh (%)')
+    ylim(NEACh_lim)        % symmetric ± for NE/ACh
+    ax.YAxis(2).Color = neColor;
+
+    % ---- Align 0 between axes ----
+    yyaxis left
+    yl_left = ylim;  % current CBV
+    yyaxis right
+    yl_right = ylim; % current NE/ACh
+
+    % Find relative zero position in each axis
+    frac_left  = (0 - yl_left(1))  / diff(yl_left);
+    frac_right = (0 - yl_right(1)) / diff(yl_right);
+
+    % Adjust CBV ylim so its 0 matches NE/ACh 0
+    if abs(frac_left - frac_right) > 1e-6
+        target_span = diff(yl_left) * (frac_right/frac_left);
+        new_min = 0 - frac_right * target_span;
+        new_max = 0 + (1-frac_right) * target_span;
+        yyaxis left
+        ylim([new_min new_max])
+    end
+
+    % ---- X axis & title ----
+    xlim([-Tmax Tmax])
+    xlabel('Time (s)')
+    title(condName)
+    axis square
+
+    % --- Transition color bar ---
+    yyaxis left
+    yl = ylim; y_min = yl(1); y_max = yl(2);
+    bar_height = 0.05*(y_max - y_min);
+    y_bottom = y_max + bar_height;
+    y_top    = y_max + 2*bar_height;
+
+    x1 = [-Tmax, 0, 0, -Tmax];
+    y1 = [y_bottom, y_bottom, y_top, y_top];
+    patch(x1,y1,transColors{1},'EdgeColor','none', ...
+          'HandleVisibility','off','PickableParts','none');
+
+    x2 = [0, Tmax, Tmax, 0];
+    y2 = [y_bottom, y_bottom, y_top, y_top];
+    patch(x2,y2,transColors{2},'EdgeColor','none', ...
+          'HandleVisibility','off','PickableParts','none');
+
+    % extend ylim so bar fits
+    ylim([y_min y_top])
+
+    % --- Legend ---
+    if legendFlag
+        if posFlag == 0
+            L = legend([pn,pa,pc],'NE','ACh','CBV','Location','southwest');
+        else
+            L = legend([pn,pa,pc],'NE','ACh','CBV','Location','southeast');
+        end
+        legend('boxoff');
+        set(L,'AutoUpdate','off');
+    end
+end
+
+

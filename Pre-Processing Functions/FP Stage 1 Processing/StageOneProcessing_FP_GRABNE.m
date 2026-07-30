@@ -133,6 +133,7 @@ for a = 1:length(fileNames)
         RawData.data.EMG_long = EMG;
         RawData.data.stimulations_long = stimulations;
         %% BLOCK PURPOSE: [4] Start Whisker tracker.
+        
         disp('Analyzing Block [4] Starting whisker tracking.'); disp(' ')
         if isfield(RawData.data,'whiskerAngle_long') == false || isfield(RawData.data,'whiskerAngle_long') == true
             [whiskerAngle] = WhiskerTrackerParallel_FP(fileID,RawData.notes);
@@ -143,6 +144,8 @@ for a = 1:length(fileNames)
         else
             disp('Whisker tracking already exist.Continuing...'); disp(' ')
         end
+
+   
         disp(['File Created. Saving RawData File ' num2str(a) '...']); disp(' ')
         save([AnimalID '_' fileID '_RawData'],'RawData','-v7.3')
         clear RawData

@@ -1,0 +1,168 @@
+%% NECBV_SingleGammaDelay_ZScore_NEonly.m
+clear; close all; clc;
+
+fs = 30;                  % Sampling rate [Hz]
+time_segment = ((13*fs)+1):(27*fs);
+
+% ---------------- Check if modelData.mat exists ----------------
+if exist('modelData.mat','file')
+    load('modelData.mat','modelData');
+    fs = 30;
+    time_segment = ((0*fs)+1):(13*fs);
+    train_NE   = modelData.train_NE(time_segment);
+    train_CBV  = modelData.train_CBV(time_segment);
+    fprintf('Loaded train data (NE only) from modelData.mat\n');
+else
+    fprintf('modelData.mat not found. Calculating training data...\n');
+    
+    %% ---------------- Collect NE data ----------------
+    NE_mice   = {'NEACh009','NEACh010','NEACh011','NEAChGi001','NEAChGi002','NEAChChR2002'};
+    NE_all = []; CBV_NE_all = [];
+    load('AnalysisResults.mat');
+    for i = 1:length(NE_mice)
+        mouse_name = NE_mice{i};
+        NE_all(:,i)     = AnalysisResults.(mouse_name).Stim.P_NE.RPadSol.GFP.GFP(time_segment);
+        CBV_NE_all(:,i) = AnalysisResults.(mouse_name).Stim.P_NE.RPadSol.CBV.CBV(time_segment);
+    end
+    train_NE = mean(NE_all,2);
+    train_CBV = mean(CBV_NE_all,2);
+
+    % Save training data
+    modelData.train_NE   = train_NE;
+    modelData.train_CBV  = train_CBV;
+    save('modelData.mat','modelData');
+    fprintf('Training data (NE only) calculated and saved to modelData.mat\n');
+end
+
+%% ---------------- Reshape and z-score ----------------
+train_NE   = zscore(train_NE(:));
+train_CBV  = zscore(train_CBV(:));
+
+%% ---------------- Kernel Functions ----------------
+gamma_fun = @(t,a,b) (t.^(a-1).*exp(-t/b)) ./ (b^a * gamma(a));
+kernel_fun_NE   = @(p,t) -p(1) * gamma_fun(max(t-p(4),0), p(2), p(3));
+t_kernel = (0:1/fs:15)';
+
+%% ---------------- Initial guesses ----------------
+p0_NE   = [0.5, 5, 1, 1];
+
+%% ---------------- Parameter bounds ----------------
+lb_NE   = [0.01, 1, 0.1, 0];   
+ub_NE   = [5, 5, 5, 5];
+
+opts = optimoptions('fmincon','Display','iter','MaxFunctionEvaluations',5000,'MaxIterations',5000);
+
+%% ---------------- Fit ----------------
+model_fun_NE = @(p) conv(train_NE, kernel_fun_NE(p(1:4), t_kernel), 'same');
+cost_fun_NE  = @(p) norm(model_fun_NE(p)-train_CBV);
+
+p_fit_NE = fmincon(cost_fun_NE, p0_NE, [], [], [], [], lb_NE, ub_NE, [], opts);
+CBV_pred = model_fun_NE(p_fit_NE);
+
+%% ---------------- Metrics ----------------
+rval = corr(CBV_pred, train_CBV);
+R2   = 1 - sum((CBV_pred-train_CBV).^2)/sum((train_CBV-mean(train_CBV)).^2);
+fprintf('NE-only fit: r=%.3f, R2=%.3f\n', rval, R2);
+
+%% ---------------- Plot Kernel ----------------
+model_CBV = figure;
+subplot(1,2,1);
+plot(t_kernel, kernel_fun_NE(p_fit_NE,t_kernel),'g-','LineWidth',2);
+title('Fitted NE Kernel'); legend('NE'); axis square; grid on; grid minor
+
+%% ---------------- Print learned parameters ----------------
+fprintf('\n==== Learned Parameters (NE only) ====\n');
+fprintf('NE: amp = %.3f, tau = %.3f, scale = %.3f, delay = %.2f\n', p_fit_NE);
+
+%% ---------------- Plot Predictions ----------------
+subplot(1,2,2);
+timevec = (1:length(train_CBV))/fs;
+plot(timevec, train_CBV,'m-','LineWidth',1.5); hold on;
+plot(timevec, CBV_pred,'r-','LineWidth',1.5);
+yyaxis right
+plot(timevec, train_NE,'g-','LineWidth',1.5);
+xlabel('Time (s)'); ylabel('CBV (z-score)');
+legend('Actual CBV','Predicted CBV','NE','Location','best');
+title(sprintf('NE-only prediction: r=%.2f, R2=%.2f',rval,R2));
+axis square; grid on; grid minor
+savefig(model_CBV, 'Model_Fit_NEonly.fig');
+print(model_CBV,'-dpdf','-fillpage','Model_Fit_NEonly.pdf');
+print(model_CBV,'-dpng','-r300','Model_Fit_NEonly.png'); 
+close(model_CBV);
+
+%% ---------------- Test on Transitions ----------------
+load('testData.mat');
+t_kernel = (0:1/fs:15)'; 
+trans_types = fieldnames(testData);
+results = struct();
+fs = 30; test_segment = ((0*fs)+1):(60*fs);
+
+for tt = 1:length(trans_types)
+    trans = trans_types{tt};
+    
+    % Grab and z-score averaged signals
+    NE_sig     = zscore(testData.(trans).NE(test_segment));
+    CBV_actual = zscore(testData.(trans).CBV_total(test_segment));
+    
+    NE_sig = movmean(NE_sig,15);
+    CBV_actual = movmean(CBV_actual,15);
+
+    % Prediction
+    CBV_pred_total = conv(NE_sig, kernel_fun_NE(p_fit_NE,t_kernel),'same');
+    CBV_pred_total = zscore(CBV_pred_total);
+    
+    % Metrics
+    r_total  = corr(CBV_pred_total, CBV_actual);
+    R2_total = 1 - (sum((CBV_pred_total - CBV_actual).^2) / sum((CBV_actual - mean(CBV_actual)).^2));
+    
+    results.(trans).metrics.r  = r_total;
+    results.(trans).metrics.R2 = R2_total;
+    fprintf('%s: NE-only prediction r=%.2f, R2=%.2f\n',trans,r_total,R2_total)
+
+    % Plot
+    timevec = (1:length(CBV_actual))/fs;
+    f = figure('Name',trans,'NumberTitle','off');
+    plot(timevec, CBV_actual,'k','LineWidth',1.5); hold on
+    plot(timevec, CBV_pred_total,'m','LineWidth',1.5);
+    yyaxis right
+    plot(timevec, -NE_sig,'g','LineWidth',1.5); hold on
+    xlabel('Time (s)'); ylabel('CBV (z-score)');
+    title(sprintf('%s: NE-only prediction r=%.2f, R2=%.2f',trans,r_total,R2_total));
+    legend('Actual CBV','Predicted CBV','NE');
+    axis square; grid on
+    
+    savefig(f,[trans '_Prediction_NEonly.fig']);
+    print(f,'-dpdf','-fillpage',[trans '_Prediction_NEonly.pdf']);
+    print(f,'-dpng','-r300',[trans '_Prediction_NEonly.png']);
+    close(f)
+end
+
+%% ---------------- Test on OptoData ----------------
+load('OptoData.mat');  % contains OptoData.train_NE, OptoData.train_CBV
+t_kernel = (0:1/fs:15)'; 
+test_segment = ((12*fs)+1):(25*fs);
+
+NE_sig   = zscore(OptoData.train_NE(test_segment));
+CBV_actual = zscore(OptoData.train_CBV(test_segment));
+
+CBV_pred_NE   = conv(NE_sig, kernel_fun_NE(p_fit_NE,t_kernel),'same');
+CBV_pred_total= zscore(CBV_pred_NE);
+
+r_total  = corr(CBV_pred_total, CBV_actual);
+R2_total = 1 - (sum((CBV_pred_total-CBV_actual).^2) / sum((CBV_actual-mean(CBV_actual)).^2));
+
+timevec = (1:length(CBV_actual))/fs;
+f = figure('Name','OptoData_NEonly','NumberTitle','off');
+plot(timevec, CBV_actual,'k','LineWidth',1.5); hold on
+plot(timevec, CBV_pred_total,'m','LineWidth',1.5);
+yyaxis right
+plot(timevec, NE_sig,'g-','LineWidth',1.5);
+xlabel('Time (s)'); ylabel('CBV (z-score)');
+title(sprintf('OptoData: NE-only prediction r=%.2f, R2=%.2f',r_total,R2_total));
+legend('Actual CBV','Predicted CBV','NE');
+axis square; grid on
+
+savefig(f,'OptoData_Prediction_NEonly.fig');
+print(f,'-dpdf','-fillpage','OptoData_Prediction_NEonly.pdf');
+print(f,'-dpng','-r300','OptoData_Prediction_NEonly.png');
+close(f);

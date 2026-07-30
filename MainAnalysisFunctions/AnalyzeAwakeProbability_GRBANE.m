@@ -117,35 +117,56 @@ modelType = 'Manual';
 %             a61 = a61 + 1;
         end
     end
-    % go through eACh event and determine the probabilty of awake
+    % go through eACh event and determine the probabilty of awake (bounds-checked)
     for b = 1:length(bins)
         bin = bins{1,b};
+        if ~isfield(data.(bin),'fileIDs') || isempty(data.(bin).fileIDs)
+            continue
+        end
         for c = 1:length(data.(bin).fileIDs)
-            fileID = data.(bin).fileIDs{c,1};
+            % default (in case we skip this event)
+            data.(bin).awakeLogical(c,1) = NaN;
+    
+            fileID    = data.(bin).fileIDs{c,1};
             eventTime = floor(data.(bin).eventTimes(c,1));
-            duration = floor(data.(bin).durations(c,1));
+            duration  = floor(data.(bin).durations(c,1));
+    
+            % find labels for this file
             indFileScores = [];
             for e = 1:length(ScoringResults.fileIDs)
-                if strcmp(fileID,ScoringResults.fileIDs{e,1})
+                if strcmp(fileID, ScoringResults.fileIDs{e,1})
                     indFileScores = ScoringResults.labels{e,1};
+                    break
                 end
             end
-            % determine starting place of eventTime
-            startRemTime = rem(eventTime,5);
-            binStartTime = eventTime - startRemTime;
-            binStartIndex = (binStartTime/5) + 1;
-            % determine ending place of eventTime
-            binEndIndex = floor(duration/5);
-            % extract data from index
-            indexScores = indFileScores(binStartIndex:binStartIndex + binEndIndex);
-            indexLogical = strcmp(indexScores,'Not Sleep');
-            if sum(indexLogical) == length(indexLogical)
-                data.(bin).awakeLogical(c,1) = 1;
-            else
-                data.(bin).awakeLogical(c,1) = 0;
+            if isempty(indFileScores)
+                % no labels for this file; skip
+                continue
             end
+    
+            % 5-s bin math
+            startRemTime  = mod(eventTime,5);
+            binStartTime  = eventTime - startRemTime;
+            binStartIndex = floor(binStartTime/5) + 1;
+            nBins         = max(1, ceil(duration/5));   % at least one bin
+    
+            N = numel(indFileScores);
+            if binStartIndex > N
+                % event starts beyond available labels; skip
+                continue
+            end
+            lastIdx = min(N, binStartIndex + nBins - 1);
+            if lastIdx < binStartIndex
+                continue
+            end
+    
+            % slice safely
+            indexScores  = indFileScores(binStartIndex:lastIdx);
+            indexLogical = strcmp(indexScores, 'Not Sleep');
+            data.(bin).awakeLogical(c,1) = all(indexLogical);
         end
     end
+
     % save results
     for f = 1:length(bins)
         AnalysisResults.(animalID).SleepProbability.(bins{1,f}).awakeLogical = data.(bins{1,f}).awakeLogical;
@@ -290,9 +311,9 @@ modelType = 'Manual';
         % save figure
         [pathstr,~,~] = fileparts(cd);
         if firstHrs == "false"
-            dirpath = [pathstr '\Figures\Hyponogram\lastHrs'];
+            dirpath = [pathstr '\Figures\Hyponogram'];
         elseif firstHrs == "true"
-            dirpath = [pathstr '\Figures\Hyponogram\firstHrs'];
+            dirpath = [pathstr '\Figures\Hyponogram'];
         end
 
         if ~exist(dirpath,'dir')

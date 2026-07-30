@@ -1,0 +1,109 @@
+clc;
+figure(121);  % create/activate figure 121 (won't close automatically)
+
+analogFs = RawData.notes.analogSamplingRate;
+tdtFs    = RawData.notes.TDT.DataFs;   % or FiberData.params.DataFs if you prefer
+
+% --- Time vectors ---
+tA   = (0:numel(RawData.data.stimulations)-1)./analogFs;   % analog time
+tTDT = (0:numel(RawData.data.NE.dFF0_p.F465)-1)./tdtFs;    % TDT time
+
+% --- Plot only this 2-minute window (no full-plot + xlim) ---
+tStart = 394;
+tEnd   = 396;
+
+idxA   = (tA   >= tStart) & (tA   <= tEnd);
+idxTDT = (tTDT >= tStart) & (tTDT <= tEnd);
+
+tA_w   = tA(idxA);
+stim_w = RawData.data.stimulations(idxA);
+
+tT_w   = tTDT(idxTDT);
+raw_w  = RawData.data.NE.dFF0_p.F465(idxTDT);
+z_w    = RawData.data.NE.dFF0_z.F465(idxTDT);
+
+% =========================
+% Subplot 1: Stim + Raw (left) and Z (right)
+% =========================
+ax1 = subplot(2,1,1);
+
+yyaxis left
+plot(tT_w, raw_w, 'g-', 'LineWidth', 1); hold on
+
+% scale stimulation to raw magnitude (overlay on left axis)
+stimRange = max(stim_w) - min(stim_w);
+rawRange  = max(raw_w)  - min(raw_w);
+if stimRange == 0 || ~isfinite(stimRange) || ~isfinite(rawRange) || rawRange == 0
+    stimScaled = stim_w;
+else
+    stimNorm   = (stim_w - min(stim_w)) ./ stimRange;             % 0..1
+    stimScaled = min(raw_w) + stimNorm .* (0.20 * rawRange);      % 20% of raw range
+end
+plot(tA_w, stimScaled, 'k-', 'LineWidth', 1);
+
+ylabel('Raw (left) + Stim (scaled)')
+ax1.YAxis(1).Color = [0 0.5 0];  % make left axis match "green-ish" raw trace
+
+yyaxis right
+plot(tT_w, z_w, 'b-', 'LineWidth', 1);
+ylabel('Z-score (right)')
+ax1.YAxis(2).Color = 'b';
+
+title(sprintf('NE F465 | %.0f–%.0f s', tStart, tEnd))
+legend({'Raw','Stimulation','Z-scored'}, 'Location','northeast');legend('boxoff');
+axis square
+
+% =========================
+% Subplot 2: Force vs Pressure (z-scored, same timebase) in same 2-min window
+% =========================
+ax2 = subplot(2,1,2);
+
+forceA = RawData.data.forceSensor(:);     % analogFs
+pressT = RawData.data.pressureSensor(:);  % tdtFs
+
+% Resample pressure -> analogFs for fair overlay
+pressA = resample(pressT, analogFs, tdtFs);
+
+% Match lengths to analog timebase
+L = min(numel(forceA), numel(pressA));
+forceA = forceA(1:L);
+pressA = pressA(1:L);
+tA2    = tA(1:L);
+
+% Window this 2-minute segment (again: plot only the window)
+idxA2   = (tA2 >= tStart) & (tA2 <= tEnd);
+tA2_w   = tA2(idxA2);
+force_w = forceA(idxA2);
+press_w = pressA(idxA2);
+
+% z-score (NO smoothing)
+forceZ = (force_w - mean(force_w,'omitnan')) ./ std(force_w,[],'omitnan');
+pressZ = (press_w - mean(press_w,'omitnan')) ./ std(press_w,[],'omitnan');
+
+yyaxis left
+% stimulation overlay (scaled to forceZ for visibility)
+stim_w2 = RawData.data.stimulations( (tA >= tStart) & (tA <= tEnd) );
+tA_w2   = tA( (tA >= tStart) & (tA <= tEnd) );
+stimRange2 = max(stim_w2) - min(stim_w2);
+zRange = max([forceZ; pressZ],[],'omitnan') - min([forceZ; pressZ],[],'omitnan');
+if stimRange2 == 0 || ~isfinite(stimRange2) || ~isfinite(zRange) || zRange == 0
+    stimScaled2 = stim_w2;
+else
+    stimNorm2   = (stim_w2 - min(stim_w2)) ./ stimRange2;
+    stimScaled2 = min([forceZ; pressZ],[],'omitnan') + stimNorm2 .* (0.25 * zRange);
+end
+plot(tA_w2, stimScaled2, 'k', 'LineWidth', 1); hold on
+
+plot(tA2_w, forceZ, 'g-', 'LineWidth', 1);
+plot(tA2_w, pressZ, 'r-', 'LineWidth', 1);
+
+title('Force vs Pressure (z-scored, pressure resampled → analogFs)')
+legend({'Stimulation (scaled)','LabView force (z)','TDT pressure (z, resampled)'}, 'Location','northeast');legend('boxoff');
+axis square
+
+% --- Link x-axes across the two panels ---
+linkaxes([ax1 ax2], 'x');
+
+% --- Save PNG to current directory (do not close figure) ---
+outName = sprintf('Fig121_122_NE_F465_%ds_%ds.png', tStart, tEnd);
+exportgraphics(gcf, outName, 'Resolution', 300);

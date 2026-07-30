@@ -34,8 +34,10 @@ EMGSignal = ProcData.data.EMG.emgSignal;
 LPadSol = ProcData.data.stimulations.LPadSol;
 RPadSol = ProcData.data.stimulations.RPadSol;
 AudSol = ProcData.data.stimulations.AudSol;
+
+
 % NE data
-NE_GFP = ProcData.data.CBV.P_NE;
+NE_GFP = ProcData.data.GFP.P_NE;
 filtNE_GFP = filtfilt(sos2,g2,NE_GFP);
 % cortical and hippocampal spectrograms
 specDataFile = [animalID '_' fileID '_SpecDataA.mat'];
@@ -58,6 +60,11 @@ LPad_Yvals = 1.30*max(indecesMax)*ones(size(LPadSol));
 RPad_Yvals = 1.30*max(indecesMax)*ones(size(RPadSol));
 Aud_Yvals = 1.30*max(indecesMax)*ones(size(AudSol));
 
+if exist('ProcData.data.stimulations.OptoStim','var')
+OptoStim = ProcData.data.stimulations.OptoStim;
+OptoStim_Yvals = 1.30*max(indecesMax)*ones(size(OptoStim));
+end
+
 % set force indeces
 for x = 1:length(forceInds)
     if forceInds(1,x) == 0
@@ -79,11 +86,11 @@ p1 = plot((1:length(filtForceSensor))/ProcData.notes.dsFs,filtForceSensor,'color
 title([animalID ' FP behavioral characterization and sleep scoring ' fileID2])
 ylabel('Force Sensor (V)')
 xlim([0,ProcData.notes.trialDuration_sec])
-% yyaxis right
-% p2 = plot((1:length(EMG))/ProcData.notes.dsFs,EMG,'color','k','LineWidth',1);
-% ylabel('EMG Power (V^2)')
+yyaxis right
+p2 = plot((1:length(EMG))/ProcData.notes.dsFs,EMG,'color','k','LineWidth',1);
+ylabel('EMG Power (V^2)')
 xlim([0,ProcData.notes.trialDuration_sec])
-legend([p1],'Force Sensor');%,'EMG Power')
+legend([p1,p2],'Force Sensor','EMG Power');
 set(gca,'TickLength',[0,0])
 set(gca,'Xticklabel',[])
 set(gca,'box','off')
@@ -130,10 +137,19 @@ s3 = scatter(LPadSol,LPad_Yvals,'v','MarkerEdgeColor','k','MarkerFaceColor','c')
 s4 = scatter(RPadSol,RPad_Yvals,'v','MarkerEdgeColor','k','MarkerFaceColor','m');
 s5 = scatter(AudSol,Aud_Yvals,'v','MarkerEdgeColor','k','MarkerFaceColor','g');
 
+if exist('OptoStim','var')
+    s6 = scatter(OptoStim,OptoStim_Yvals,'v','MarkerEdgeColor','k','MarkerFaceColor','b');
+end
+
+
 if (isempty(LPad_Yvals) == 1) && (isempty(RPad_Yvals) == 1) && (isempty(Aud_Yvals) == 1)
     legend([p8,s1,s2],'GRAB NE','movement','whisking')
 else
-    legend([p8,s1,s2,s3,s4,s5],'GRAB NE','movement','whisking','LSol','RSol','AudSol')
+    if exist('OptoStim','var')
+        legend([p8,s1,s2,s3,s4,s5,s6],'GRAB NE','movement','whisking','LSol','RSol','AudSol','OptoStim')
+    else
+        legend([p8,s1,s2,s3,s4,s5],'GRAB NE','movement','whisking','LSol','RSol','AudSol')
+    end
 end
 
 ylabel('\Delta F/F')

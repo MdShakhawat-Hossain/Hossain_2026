@@ -2,7 +2,7 @@ function [AnalysisResults] = PlotpowerSpectrum_GRABNE_AAA(rootFolder,saveFigs,de
 
 
 behavFields = {'Rest','NREM','REM','Awake','Asleep','All'};
-dataTypes = {'Ach_Rhodamine','NE_Rhodamine','Ach_GFP','NE_GFP'};
+dataTypes = {'ACh_CBV','NE_CBV','ACh_GFP','NE_GFP'};
 % pre-allocate data structure
 for aa = 1:length(behavFields)
     behavField = behavFields{1,aa};

@@ -62,7 +62,7 @@ for a = 1:size(procDataFileIDs, 1)           % Loop through the list of ProcData
                 elseif strcmp(dataType,'CBV') == true || strcmp(dataType,'GFP') == true || strcmp(dataType,'Isos') == true
                     subDataTypes = {'Z_ACh','Z_NE','P_ACh','P_NE'};  
                 elseif strcmp(dataType,'Pupil') == true 
-                    subDataTypes = {'zDiameter'};%{'mmarea','mmDiameter','zArea','zDiameter','eyeMotion','CentroidX','CentroidY','whiskerMotion'};
+                    subDataTypes = {'zDiameter'};
                 else
                     subDataTypes = {'deltaBandPower','thetaBandPower','alphaBandPower','betaBandPower','gammaBandPower','corticalPower'};
                 end
@@ -87,7 +87,7 @@ for a = 1:size(procDataFileIDs, 1)           % Loop through the list of ProcData
                 elseif strcmp(dataType,'CBV') == true || strcmp(dataType,'GFP') == true || strcmp(dataType,'Isos') == true
                     subDataTypes = {'Z_ACh','Z_NE','P_ACh','P_NE'}; 
                 elseif strcmp(dataType,'Pupil') == true 
-                    subDataTypes ={'zDiameter'};%{'mmarea','mmDiameter','zArea','zDiameter','eyeMotion','CentroidX','CentroidY','whiskerMotion'};
+                    subDataTypes ={'zDiameter'};
                 else
                     subDataTypes = {'deltaBandPower','thetaBandPower','alphaBandPower','betaBandPower','gammaBandPower','corticalPower'};
             
@@ -146,7 +146,7 @@ for a = 1:size(procDataFileIDs, 1)           % Loop through the list of ProcData
                     elseif strcmp(dataType,'CBV') == true || strcmp(dataType,'GFP') == true || strcmp(dataType,'Isos') == true
                         subDataTypes = {'Z_ACh','Z_NE','P_ACh','P_NE'}; 
                     elseif strcmp(dataType,'Pupil') == true 
-                        subDataTypes ={'zDiameter'};%{'mmarea','mmDiameter','zArea','zDiameter','eyeMotion','CentroidX','CentroidY','whiskerMotion'};
+                        subDataTypes ={'zDiameter'};
                     else
                         subDataTypes = {'deltaBandPower','thetaBandPower','alphaBandPower','betaBandPower','gammaBandPower','corticalPower'};
                 
@@ -169,7 +169,7 @@ for a = 1:size(procDataFileIDs, 1)           % Loop through the list of ProcData
                     elseif strcmp(dataType,'CBV') == true || strcmp(dataType,'GFP') == true || strcmp(dataType,'Isos') == true
                         subDataTypes = {'Z_ACh','Z_NE','P_ACh','P_NE'}; 
                     elseif strcmp(dataType,'Pupil') == true 
-                        subDataTypes ={'zDiameter'};%{'mmarea','mmDiameter','zArea','zDiameter','eyeMotion','CentroidX','CentroidY','whiskerMotion'}; % {'pupilArea','Diameter','mmarea','mmDiameter','zArea','zDiameter','eyeMotion','CentroidX','CentroidY','whiskerMotion'};
+                        subDataTypes ={'zDiameter'};
                     else
                         subDataTypes = {'deltaBandPower','thetaBandPower','alphaBandPower','betaBandPower','gammaBandPower','corticalPower'};
                 
@@ -213,7 +213,7 @@ for a = 1:size(procDataFileIDs, 1)           % Loop through the list of ProcData
                     elseif strcmp(dataType,'CBV') == true || strcmp(dataType,'GFP') == true || strcmp(dataType,'Isos') == true
                         subDataTypes = {'Z_ACh','Z_NE','P_ACh','P_NE'}; 
                     elseif strcmp(dataType,'Pupil') == true 
-                        subDataTypes ={'zDiameter'};%{'mmarea','mmDiameter','zArea','zDiameter','eyeMotion','CentroidX','CentroidY','whiskerMotion'};
+                        subDataTypes ={'zDiameter'};
                     else
                         subDataTypes = {'deltaBandPower','thetaBandPower','alphaBandPower','betaBandPower','gammaBandPower','corticalPower'};
                 
@@ -238,7 +238,7 @@ for a = 1:size(procDataFileIDs, 1)           % Loop through the list of ProcData
                     elseif strcmp(dataType,'CBV') == true || strcmp(dataType,'GFP') == true || strcmp(dataType,'Isos') == true
                         subDataTypes = {'Z_ACh','Z_NE','P_ACh','P_NE'}; 
                     elseif strcmp(dataType,'Pupil') == true 
-                        subDataTypes ={'zDiameter'};%{'mmarea','mmDiameter','zArea','zDiameter','eyeMotion','CentroidX','CentroidY','whiskerMotion'};
+                        subDataTypes ={'zDiameter'};
                     else
                         subDataTypes = {'deltaBandPower','thetaBandPower','alphaBandPower','betaBandPower','gammaBandPower','corticalPower'};
                 
@@ -288,7 +288,7 @@ for a = 1:size(procDataFileIDs, 1)           % Loop through the list of ProcData
                 elseif strcmp(dataType,'CBV') == true || strcmp(dataType,'GFP') == true || strcmp(dataType,'Isos') == true
                     subDataTypes = {'Z_ACh','Z_NE','P_ACh','P_NE'}; 
                 elseif strcmp(dataType,'Pupil') == true 
-                    subDataTypes ={'zDiameter'};%{'mmarea','mmDiameter','zArea','zDiameter','eyeMotion','CentroidX','CentroidY','whiskerMotion'};
+                    subDataTypes ={'zDiameter'};
                 else
                     subDataTypes = {'deltaBandPower','thetaBandPower','alphaBandPower','betaBandPower','gammaBandPower','corticalPower'};
             
@@ -315,7 +315,7 @@ for a = 1:size(procDataFileIDs, 1)           % Loop through the list of ProcData
                 elseif strcmp(dataType,'CBV') == true || strcmp(dataType,'GFP') == true || strcmp(dataType,'Isos') == true
                     subDataTypes = {'Z_ACh','Z_NE','P_ACh','P_NE'}; 
                 elseif strcmp(dataType,'Pupil') == true 
-                    subDataTypes ={'zDiameter'};%{'mmarea','mmDiameter','zArea','zDiameter','eyeMotion','CentroidX','CentroidY','whiskerMotion'};
+                    subDataTypes ={'zDiameter'};
                 else
                     subDataTypes = {'deltaBandPower','thetaBandPower','alphaBandPower','betaBandPower','gammaBandPower','corticalPower'};
             
@@ -374,7 +374,7 @@ for a = 1:size(procDataFileIDs, 1)           % Loop through the list of ProcData
                     elseif strcmp(dataType,'CBV') == true || strcmp(dataType,'GFP') == true || strcmp(dataType,'Isos') == true
                         subDataTypes = {'Z_ACh','Z_NE','P_ACh','P_NE'}; 
                     elseif strcmp(dataType,'Pupil') == true 
-                        subDataTypes ={'zDiameter'};%{'mmarea','mmDiameter','zArea','zDiameter','eyeMotion','CentroidX','CentroidY','whiskerMotion'};
+                        subDataTypes ={'zDiameter'};
                     else
                         subDataTypes = {'deltaBandPower','thetaBandPower','alphaBandPower','betaBandPower','gammaBandPower','corticalPower'};
                 
@@ -397,7 +397,7 @@ for a = 1:size(procDataFileIDs, 1)           % Loop through the list of ProcData
                     elseif strcmp(dataType,'CBV') == true || strcmp(dataType,'GFP') == true || strcmp(dataType,'Isos') == true
                         subDataTypes = {'Z_ACh','Z_NE','P_ACh','P_NE'}; 
                     elseif strcmp(dataType,'Pupil') == true 
-                        subDataTypes ={'zDiameter'};%{'mmarea','mmDiameter','zArea','zDiameter','eyeMotion','CentroidX','CentroidY','whiskerMotion'};
+                        subDataTypes ={'zDiameter'};
                     else
                         subDataTypes = {'deltaBandPower','thetaBandPower','alphaBandPower','betaBandPower','gammaBandPower','corticalPower'};
                 
@@ -442,7 +442,7 @@ for a = 1:size(procDataFileIDs, 1)           % Loop through the list of ProcData
                     elseif strcmp(dataType,'CBV') == true || strcmp(dataType,'GFP') == true || strcmp(dataType,'Isos') == true
                         subDataTypes = {'Z_ACh','Z_NE','P_ACh','P_NE'}; 
                     elseif strcmp(dataType,'Pupil') == true 
-                        subDataTypes ={'zDiameter'};%{'mmarea','mmDiameter','zArea','zDiameter','eyeMotion','CentroidX','CentroidY','whiskerMotion'};
+                        subDataTypes ={'zDiameter'};
                     else
                         subDataTypes = {'deltaBandPower','thetaBandPower','alphaBandPower','betaBandPower','gammaBandPower','corticalPower'};
                 
@@ -467,7 +467,7 @@ for a = 1:size(procDataFileIDs, 1)           % Loop through the list of ProcData
                     elseif strcmp(dataType,'CBV') == true || strcmp(dataType,'GFP') == true || strcmp(dataType,'Isos') == true
                         subDataTypes = {'Z_ACh','Z_NE','P_ACh','P_NE'}; 
                     elseif strcmp(dataType,'Pupil') == true 
-                        subDataTypes ={'zDiameter'};%{'mmarea','mmDiameter','zArea','zDiameter','eyeMotion','CentroidX','CentroidY','whiskerMotion'};
+                        subDataTypes ={'zDiameter'};
                     else
                         subDataTypes = {'deltaBandPower','thetaBandPower','alphaBandPower','betaBandPower','gammaBandPower','corticalPower'};
                 

@@ -1,8 +1,8 @@
 function [AnalysisResults] = AnalyzeCrossCorrelation_DataDivision(animalID,rootFolder,AnalysisResults,firstHrs)
 
 % function parameters & data types
-dataTypes = {'NE_CBV'};%,'ACh_GFP'};
-pupilDataTypes = {'ACh_CBV'};%,'ACh_GFP','NE_GFP'};
+dataTypes = {'NE_CBV','NE_GFP','ACh_CBV','ACh_GFP'};
+pupilDataTypes = {'NE_CBV','NE_GFP','ACh_CBV','ACh_GFP'};
 modelType = 'Manual';
 params.minTime.Rest = 5;
 params.minTime.NREM = 30;
@@ -68,7 +68,7 @@ for aa = 1:length(dataTypes)
         pupilDataType = pupilDataTypes{1,bb};
        
         %% cross-correlation analysis for resting data
-        %{
+       
         % pull data from RestData.mat structure
         [restLogical] = FilterEvents_JNeurosci2022(RestData.GFP.P_NE,RestCriteria);
         [puffLogical] = FilterEvents_JNeurosci2022(RestData.GFP.P_NE,RestPuffCriteria);
@@ -143,7 +143,7 @@ for aa = 1:length(dataTypes)
             AnalysisResults.(animalID).CrossCorrelation.Rest.(dataType).(pupilDataType).lags = [];
             AnalysisResults.(animalID).CrossCorrelation.Rest.(dataType).(pupilDataType).xcVals = [];
         end      
-        %}
+        
         %% cross-correlation analysis for alert data
         zz = 1;
         alertData = []; alertPupilData = []; alertProcData = [];
@@ -407,7 +407,7 @@ for aa = 1:length(dataTypes)
             AnalysisResults.(animalID).CrossCorrelation.All.(dataType).(pupilDataType).xcVals = [];
         end
         %% cross-correlation analysis for NREM data
-        %{
+        
         if isfield(SleepData.(modelType),'NREM')
             NREM_sleepTime = params.minTime.NREM; % seconds
             if strcmp(dataType,'ACh_CBV') == true
@@ -550,11 +550,8 @@ for aa = 1:length(dataTypes)
 end
  % save data
     cd(rootFolder)
-    if firstHrs == "false"
+
         save('AnalysisResults.mat','AnalysisResults','-v7.3')
-    elseif firstHrs == "true"
-        AnalysisResults_firstHrs = AnalysisResults;
-        save('AnalysisResults_firstHrs','AnalysisResults_firstHrs','-v7.3')
-    end
+
 
 end

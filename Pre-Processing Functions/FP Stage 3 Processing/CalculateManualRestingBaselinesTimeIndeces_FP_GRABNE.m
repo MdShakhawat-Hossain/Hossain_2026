@@ -41,7 +41,7 @@ for a = 1:size(procDataFileIDs,1)
     procDataFileID = procDataFileIDs(a,:);
     load(procDataFileID,'-mat')
     ManualDecisions.fileIDs{a,1} = procDataFileIDs(a,:);
-    if isfield(ProcData,'manualBaselineInfo') == false || isfield(ProcData,'manualBaselineInfo') == true
+    if isfield(ProcData,'manualBaselineInfo') == false %|| isfield(ProcData,'manualBaselineInfo') == true
         saveFigs = 'y';
         b = false;
         while b == false
@@ -81,18 +81,6 @@ for a = 1:size(procDataFileIDs,1)
                 b = false;
                 close(singleTrialFig)
             end
-            %% I have decided not to request user for the manual baseline decision. 
-                % b = true;
-                % ManualDecisions.startTimes{a,1} = 1;
-                % ManualDecisions.endTimes{a,1} =3120;
-                % 
-                % close(singleTrialFig)
-                % load(procDataFileID)
-                % ProcData.manualBaselineInfo.fileDecision = 'y';
-                % ProcData.manualBaselineInfo.startTime = 1;
-                % ProcData.manualBaselineInfo.endTime = 3120;
-                % save(procDataFileID,'ProcData')
-            %
         end
     else 
                 ManualDecisions.validFiles{a,1} = ProcData.manualBaselineInfo.fileDecision;

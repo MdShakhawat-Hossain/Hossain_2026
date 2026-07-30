@@ -1,0 +1,179 @@
+clear; clc;
+
+load('modelData.mat')
+load('testData.mat')
+
+conds = {'Stimulus','AWAKEtoNREM','NREMtoAWAKE','NREMtoREM','REMtoAWAKE'};
+
+% --- Color scheme ---
+stimulusColor  = [0 0.7 0];          % bright green
+awakeColor     = [0 0 0];            % black
+nrem2awakeColor= [0.2 0.6 1];        % light blue
+awake2nremColor= [0 0 0.6];          % dark blue
+nrem2remColor  = [0 0.3 1];          % mid blue
+remColor       = [0.8 0 0];          % red
+rem2awakeColor = [0.5 0 0];          % darker red
+
+% --- Lag settings ---
+fs = 30;         
+lag_NE_sec = 0.5;
+lag_CaMK_sec = 1;
+lag_NE   = round(lag_NE_sec*fs);  
+lag_CaMK = round(lag_CaMK_sec*fs);   
+
+
+applyLag = @(x,lag) [nan(lag,1); x(1:end-lag)];
+%% =========================================================
+% Figure 1: 2D subplots
+% =========================================================
+fig1 = figure('Position',[100 100 950 420]);
+
+%% ---------- Subplot 1: NE(lagged) vs CBV ----------
+subplot(1,2,1); hold on;
+legendHandles = []; legendLabels = {};
+
+for c = 1:numel(conds)
+    cond = conds{c};
+    if cond == "Stimulus"
+        NE_lag = applyLag(modelData.train_NE,lag_NE);
+        h = scatter(NE_lag, modelData.train_CBV, ...
+            25, stimulusColor, 'filled','o');
+        legendHandles(end+1) = h; legendLabels{end+1} = 'Stimulus';
+    else
+        NE  = testData.(cond).NE;
+        CBV = testData.(cond).CBV;
+        NE_lag = applyLag(NE,lag_NE);
+
+        switch cond
+            case 'AWAKEtoNREM'
+                h1 = scatter(NE_lag(1:900), CBV(1:900), 25, awakeColor, 'o','filled');
+                h2 = scatter(NE_lag(901:end), CBV(901:end), 25, awake2nremColor, 'o','filled');
+                legendHandles = [legendHandles h1 h2];
+                legendLabels  = [legendLabels {'AWAKE','NREM (after AWAKE)'}];
+            case 'NREMtoAWAKE'
+                h1 = scatter(NE_lag(1:900), CBV(1:900), 25, nrem2awakeColor, 'o','filled');
+                h2 = scatter(NE_lag(901:end), CBV(901:end), 25, awakeColor, 'o','filled');
+                legendHandles = [legendHandles h1 h2];
+                legendLabels  = [legendLabels {'NREM (before AWAKE)','AWAKE'}];
+            case 'NREMtoREM'
+                h1 = scatter(NE_lag(1:900), CBV(1:900), 25, nrem2remColor, 'o','filled');
+                h2 = scatter(NE_lag(901:end), CBV(901:end), 25, remColor, 'o','filled');
+                legendHandles = [legendHandles h1 h2];
+                legendLabels  = [legendLabels {'NREM (before REM)','REM (after NREM)'}];
+            case 'REMtoAWAKE'
+                h1 = scatter(NE_lag(1:900), CBV(1:900), 25, rem2awakeColor, 'o','filled');
+                h2 = scatter(NE_lag(901:end), CBV(901:end), 25, awakeColor, 'o','filled');
+                legendHandles = [legendHandles h1 h2];
+                legendLabels  = [legendLabels {'REM (before AWAKE)','AWAKE'}];
+        end
+    end
+end
+xlabel('NE (lagged 0.5s)'); ylabel('CBV'); title('NE vs CBV');
+axis square;
+[legendHandles, ia] = unique(legendHandles,'stable');
+legend(legendHandles, legendLabels(ia),'Location','bestoutside');
+
+%% ---------- Subplot 2: CaMK(lagged) vs CBV ----------
+subplot(1,2,2); hold on;
+legendHandles = []; legendLabels = {};
+
+for c = 1:numel(conds)
+    cond = conds{c};
+    if cond == "Stimulus"
+        CaMK_lag = applyLag(modelData.train_CaMk,lag_CaMK);
+        h = scatter(CaMK_lag, modelData.train_CBV, ...
+            25, stimulusColor, 'filled','o');
+        legendHandles(end+1) = h; legendLabels{end+1} = 'Stimulus';
+    else
+        CaMK = testData.(cond).CaMK;
+        CBV  = testData.(cond).CBV;
+        CaMK_lag = applyLag(CaMK,lag_CaMK);
+
+        switch cond
+            case 'AWAKEtoNREM'
+                h1 = scatter(CaMK_lag(1:900), CBV(1:900), 25, awakeColor, 'o','filled');
+                h2 = scatter(CaMK_lag(901:end), CBV(901:end), 25, awake2nremColor, 'o','filled');
+                legendHandles = [legendHandles h1 h2];
+                legendLabels  = [legendLabels {'AWAKE','NREM (after AWAKE)'}];
+            case 'NREMtoAWAKE'
+                h1 = scatter(CaMK_lag(1:900), CBV(1:900), 25, nrem2awakeColor, 'o','filled');
+                h2 = scatter(CaMK_lag(901:end), CBV(901:end), 25, awakeColor, 'o','filled');
+                legendHandles = [legendHandles h1 h2];
+                legendLabels  = [legendLabels {'NREM (before AWAKE)','AWAKE'}];
+            case 'NREMtoREM'
+                h1 = scatter(CaMK_lag(1:900), CBV(1:900), 25, nrem2remColor, 'o','filled');
+                h2 = scatter(CaMK_lag(901:end), CBV(901:end), 25, remColor, 'o','filled');
+                legendHandles = [legendHandles h1 h2];
+                legendLabels  = [legendLabels {'NREM (before REM)','REM (after NREM)'}];
+            case 'REMtoAWAKE'
+                h1 = scatter(CaMK_lag(1:900), CBV(1:900), 25, rem2awakeColor, 'o','filled');
+                h2 = scatter(CaMK_lag(901:end), CBV(901:end), 25, awakeColor, 'o','filled');
+                legendHandles = [legendHandles h1 h2];
+                legendLabels  = [legendLabels {'REM (before AWAKE)','AWAKE'}];
+        end
+    end
+end
+xlabel('CaMK (lagged 1s)'); ylabel('CBV'); title('CaMK vs CBV');
+axis square;
+[legendHandles, ia] = unique(legendHandles,'stable');
+legend(legendHandles, legendLabels(ia),'Location','bestoutside');
+
+exportgraphics(fig1,'Figure1_2Dscatter_lagged.png','Resolution',300);
+exportgraphics(fig1,'Figure1_2Dscatter_lagged.pdf','ContentType','image','Resolution',300);
+
+%% =========================================================
+% Figure 2: 3D Scatter (X=CBV, Y=CaMK lagged 1s, Z=NE lagged 0.5s)
+% =========================================================
+fig2 = figure('Position',[200 200 600 500]); hold on; grid on; view(45,30);
+legendHandles = []; legendLabels = {};
+
+for c = 1:numel(conds)
+    cond = conds{c};
+    if cond == "Stimulus"
+        NE_lag   = applyLag(modelData.train_NE,lag_NE);
+        CaMK_lag = applyLag(modelData.train_CaMk,lag_CaMK);
+        h = scatter3(modelData.train_CBV, CaMK_lag, NE_lag, ...
+            25, stimulusColor, 'filled','o');
+        legendHandles(end+1) = h; legendLabels{end+1} = 'Stimulus';
+    else
+        NE   = testData.(cond).NE;
+        CBV  = testData.(cond).CBV;
+        CaMK = testData.(cond).CaMK;
+
+        NE_lag   = applyLag(NE,lag_NE);
+        CaMK_lag = applyLag(CaMK,lag_CaMK);
+
+        switch cond
+            case 'AWAKEtoNREM'
+                h1 = scatter3(CBV(1:900), CaMK_lag(1:900), NE_lag(1:900), 25, awakeColor, 'o','filled');
+                h2 = scatter3(CBV(901:end), CaMK_lag(901:end), NE_lag(901:end), 25, awake2nremColor, 'o','filled');
+                legendHandles = [legendHandles h1 h2];
+                legendLabels  = [legendLabels {'AWAKE','NREM (after AWAKE)'}];
+            case 'NREMtoAWAKE'
+                h1 = scatter3(CBV(1:900), CaMK_lag(1:900), NE_lag(1:900), 25, nrem2awakeColor, 'o','filled');
+                h2 = scatter3(CBV(901:end), CaMK_lag(901:end), NE_lag(901:end), 25, awakeColor, 'o','filled');
+                legendHandles = [legendHandles h1 h2];
+                legendLabels  = [legendLabels {'NREM (before AWAKE)','AWAKE'}];
+            case 'NREMtoREM'
+                h1 = scatter3(CBV(1:900), CaMK_lag(1:900), NE_lag(1:900), 25, nrem2remColor, 'o','filled');
+                h2 = scatter3(CBV(901:end), CaMK_lag(901:end), NE_lag(901:end), 25, remColor, 'o','filled');
+                legendHandles = [legendHandles h1 h2];
+                legendLabels  = [legendLabels {'NREM (before REM)','REM (after NREM)'}];
+            case 'REMtoAWAKE'
+                h1 = scatter3(CBV(1:900), CaMK_lag(1:900), NE_lag(1:900), 25, rem2awakeColor, 'o','filled');
+                h2 = scatter3(CBV(901:end), CaMK_lag(901:end), NE_lag(901:end), 25, awakeColor, 'o','filled');
+                legendHandles = [legendHandles h1 h2];
+                legendLabels  = [legendLabels {'REM (before AWAKE)','AWAKE'}];
+        end
+    end
+end
+
+% title(sprintf('Training fit (r = %.2f)', r_total));
+xlabel('CBV'); ylabel(sprintf('CaMKIIa (lagged %.2f sec)', r_total)); zlabel('NE (lagged 0.5s)');
+title('3D Scatter: CBV, CaMK lagged, NE lagged');
+axis square;
+[legendHandles, ia] = unique(legendHandles,'stable');
+legend(legendHandles, legendLabels(ia),'Location','bestoutside');
+
+exportgraphics(fig2,'Figure2_3Dscatter_lagged.png','Resolution',300);
+exportgraphics(fig2,'Figure2_3Dscatter_lagged.pdf','ContentType','image','Resolution',300);

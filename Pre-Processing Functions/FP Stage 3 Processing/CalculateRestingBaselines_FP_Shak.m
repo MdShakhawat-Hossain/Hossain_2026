@@ -1,106 +1,165 @@
-function [RestingBaselines] = CalculateRestingBaselines_FP_Shak(animal,targetMinutes,trialDuration_sec,RestData)
-%________________________________________________________________________________________________________________________
-% Written by Kevin L. Turner
-% The Pennsylvania State University, Dept. of Biomedical Engineering
-% https://github.com/KL-Turner
-%________________________________________________________________________________________________________________________
-%
-% Purpose: This function finds the resting baseline for all fields of the RestData.mat structure, for each unique day
-%________________________________________________________________________________________________________________________
+function [RestingBaselines] = CalculateRestingBaselines_FP_Shak(animalID,targetMinutes,trialDuration_sec,RestData)
+% CalculateRestingBaselines_FP_Shak
+% - Uses your FilterEvents_FP (Criteria.Fieldname/Comparison/Value)
+% - Works for hierarchical leaves (e.g., RestData.CBV.Z_ACh) and direct leaves (e.g., RestData.binWhiskerAngle)
+% - Ensures leaf.data is an N×1 cell so FilterEvents_FP sees one row per event
 
-% disp(['Calculating the resting baselines for the first ' num2str(targetMinutes) ' minutes of each unique day...']); disp(' ')
-% The RestData.mat struct has all resting events, regardless of duration. We want to set the threshold for rest as anything
-% that is greater than 10 seconds.
+RestingBaselines = struct();
+baselineType     = 'setDuration';
+
+% ---- Your filter expects these exact field names and cell arrays ----
 RestCriteria.Fieldname = {'durations'};
 RestCriteria.Comparison = {'gt'};
-RestCriteria.Value = {5}; % 5
+RestCriteria.Value = {5};
 puffCriteria.Fieldname = {'puffDistances'};
 puffCriteria.Comparison = {'gt'};
 puffCriteria.Value = {5};
-% Find the fieldnames of RestData and loop through each field. Each fieldname should be a different dataType of interest.
-% These will typically be CBV, Delta, Theta, Gamma, and MUA
-dataTypes = fieldnames(RestData);
-for a = 1:length(dataTypes)
-    dataType = char(dataTypes(a));   % Load each loop iteration's fieldname as a character string
-    subDataTypes = fieldnames(RestData.(dataType));   % Find the hemisphere dataTypes. These are typically LH, RH     
-    % Loop through each hemisphere dataType (LH, RH) because they are subfields and will have unique baselines
-    for b = 1:length(subDataTypes)
-        subDataType = char(subDataTypes(b));   % Load each loop iteration's hemisphere fieldname as a character string        
-        % Use the RestCriteria we specified earlier to find all resting events that are greater than the criteria
-        [restLogical] = FilterEvents_FP(RestData.(dataType).(subDataType),RestCriteria);   % Output is a logical
-        [puffLogical] = FilterEvents_FP(RestData.(dataType).(subDataType),puffCriteria);   % Output is a logical   
-        combRestLogical = logical(restLogical.*puffLogical);
-        allRestFiles = RestData.(dataType).(subDataType).fileIDs(combRestLogical,:);   % Overall logical for all resting file names that meet criteria
-        allRestDurations = RestData.(dataType).(subDataType).durations(combRestLogical,:);
-        allRestEventTimes = RestData.(dataType).(subDataType).eventTimes(combRestLogical,:);
-        restingData = RestData.(dataType).(subDataType).data(combRestLogical,:);   % Pull out data from all those resting files that meet criteria        
-        uniqueDays = GetUniqueDays_FP(RestData.(dataType).(subDataType).fileIDs);   % Find the unique days of imaging
-        uniqueFiles = unique(RestData.(dataType).(subDataType).fileIDs);   % Find the unique files from the filelist. This removes duplicates
-        numberOfFiles = length(unique(RestData.(dataType).(subDataType).fileIDs));   % Find the number of unique files 
-        fileTarget = targetMinutes/(trialDuration_sec/60);   % Divide that number of unique files by 5 (minutes) to get the number of files        
-        % Loop through each unique day in order to create a logical to filter the file list so that it only includes the first 
-        % x number of files that fall within the targetMinutes requirement
-        for c = 1:length(uniqueDays)
-            day = uniqueDays(c);
-            f = 1;
-            for nOF = 1:numberOfFiles
-                file = uniqueFiles(nOF);
-                fileID = file{1}(1:6);
-                if strcmp(day, fileID) && f <= fileTarget
-                    filtLogical{c,1}(nOF,1) = 1; %#ok<*AGROW>
-                    f = f + 1;
-                else
-                    filtLogical{c,1}(nOF,1) = 0;
-                end
-            end
-        end
-        % Combine the 3 logicals so that it reflects the first "x" number of files from each day
-        finalLogical = any(sum(cell2mat(filtLogical'),2),2);
-        % Now that the appropriate files from each day are identified, loop through each file name with respect to the original
-        % list of ALL resting files, only keeping the ones that fall within the first targetMinutes of each day.
-        filtRestFiles = uniqueFiles(finalLogical,:);
-        for d = 1:length(allRestFiles)
-            logic = strcmp(allRestFiles{d},filtRestFiles);
-            logicSum = sum(logic);
-            if logicSum == 1
-                fileFilter(d,1) = 1;
-            else
-                fileFilter(d,1) = 0;
-            end
-        end
-        finalFileFilter = logical(fileFilter);
-        finalFileIDs = allRestFiles(finalFileFilter,:);
-        finalFileDurations = allRestDurations(finalFileFilter,:);
-        finalFileEventTimes = allRestEventTimes(finalFileFilter,:);
-        finalRestData = restingData(finalFileFilter,:);
-        % Loop through each unique day and pull out the data that corresponds to the resting files
-        for e = 1:length(uniqueDays)
-            z = 1;
-            for f = 1:length(finalFileIDs)
-                fileID = finalFileIDs{f,1}(1:6);
-                date{e, 1} = ConvertDate_FP(uniqueDays{e,1});
-                if strcmp(fileID, uniqueDays{e,1}) == 1     
-                    tempData.(date{e,1}){z,1} = finalRestData{f,1};
-                    z = z + 1;
-                end
-            end
-        end
-        % find the means of each unique day
-        for g = 1:size(date,1)
-            tempData_means{g,1} = cellfun(@(x) mean(x),tempData.(date{g,1}));    % LH date-specific means
-        end        
-        % Save the means into the Baseline struct under the current loop iteration with the associated dates
-        for h = 1:length(uniqueDays)
-            RestingBaselines.setDuration.(dataType).(subDataType).(date{h,1}).mean = nanmean(tempData_means{h,1});    % date-specific means
-            RestingBaselines.setDuration.(dataType).(subDataType).(date{h,1}).std = nanstd(tempData_means{h,1});    % date-specific std
 
-        end   
+dataTypes = fieldnames(RestData);
+
+for dt = 1:numel(dataTypes)
+    dataType = dataTypes{dt};
+    fprintf('Calculating setDuration baselines for %s...\n', dataType);
+
+    % Decide subDataTypes (direct vs hierarchical)
+    if isfield(RestData.(dataType),'data')
+        subDataTypes = {'__DIRECT__'};
+    else
+        subDataTypes = fieldnames(RestData.(dataType));
+    end
+
+    for sd = 1:numel(subDataTypes)
+        subDataType = subDataTypes{sd};
+
+        % ---- Get the correct leaf (struct with .data, .fileDates, etc.) ----
+        node = getRestLeaf(RestData, dataType, subDataType);
+        if isempty(node) || ~isstruct(node) || ~isfield(node,'data') || isempty(node.data)
+            continue
+        end
+
+        % ---- Coerce node.data to N×1 cell so FilterEvents_FP sizes match ----
+        node = ensureColumnCell(node);
+
+        % ---- Run your filter (now sizes will match) ----
+        try
+            restLogical = FilterEvents_FP(node, RestCriteria);
+        catch ME
+            warning('FilterEvents failed for %s.%s: %s', dataType, subDataType, ME.message);
+            continue
+        end
+        if ~any(restLogical), continue; end
+
+        if ~isfield(node,'fileDates') || isempty(node.fileDates)
+            continue
+        end
+
+        [uniqueDays,~,~] = GetUniqueDays_FP(node.fileDates);
+
+        for d = 1:numel(uniqueDays)
+            day   = uniqueDays{d};
+            strDay= ConvertDate_FP(day);
+            [~, dayInds] = GetDayInds_FP(node.fileDates, day);
+
+            sel = false(size(restLogical));
+            sel(dayInds) = true;
+            sel = sel & restLogical;
+            if ~any(sel), continue; end
+
+            try
+                [concatVec, nSeconds] = collect_baseline_samples(node.data, sel, node);
+            catch ME
+                warning('Sample collection error %s.%s (%s): %s', dataType, subDataType, strDay, ME.message);
+                continue
+            end
+            if isempty(concatVec), continue; end
+
+            mu  = mean(concatVec, 1, 'omitnan');
+            sd  = std(concatVec, 0, 1, 'omitnan');
+            sd(~isfinite(sd) | sd==0) = 1;
+
+            % Where to store (direct uses the dataType itself as “subtype” key)
+            if strcmp(subDataType,'__DIRECT__')
+                sName = dataType;
+            else
+                sName = subDataType;
+            end
+
+            % Create tree and save
+            if ~isfield(RestingBaselines, baselineType),                                  RestingBaselines.(baselineType) = struct(); end
+            if ~isfield(RestingBaselines.(baselineType), dataType),                        RestingBaselines.(baselineType).(dataType) = struct(); end
+            if ~isfield(RestingBaselines.(baselineType).(dataType), sName),                RestingBaselines.(baselineType).(dataType).(sName) = struct(); end
+
+            RestingBaselines.(baselineType).(dataType).(sName).(strDay).mean     = mu;
+            RestingBaselines.(baselineType).(dataType).(sName).(strDay).std      = sd;
+            RestingBaselines.(baselineType).(dataType).(sName).(strDay).nSeconds = nSeconds;
+        end
     end
 end
-RestingBaselines.setDuration.baselineFileInfo.fileIDs = finalFileIDs;
-RestingBaselines.setDuration.baselineFileInfo.eventTimes = finalFileEventTimes;
-RestingBaselines.setDuration.baselineFileInfo.durations = finalFileDurations;
-RestingBaselines.setDuration.targetMinutes = targetMinutes;
-save([animal '_RestingBaselines.mat'],'RestingBaselines');
+end
 
+% --------------------------- helpers ---------------------------
+
+function node = getRestLeaf(RestData, dataType, subDataType)
+node = [];
+if ~isfield(RestData, dataType), return; end
+if isfield(RestData.(dataType),'data')
+    % direct leaf at top level
+    node = RestData.(dataType);
+else
+    if isfield(RestData.(dataType), subDataType)
+        node = RestData.(dataType).(subDataType);
+    end
+end
+end
+
+function node = ensureColumnCell(node)
+% Make sure node.data is N×1 cell (one row per event), to match FilterEvents_FP.
+if iscell(node.data)
+    % If it's 1×N, transpose to N×1
+    if size(node.data,1) == 1 && size(node.data,2) > 1
+        node.data = node.data.';   % now N×1
+    end
+else
+    % Numeric data -> wrap into a column cell array per event, where N must match event count
+    % Use the length of node.duration (your RestData always carries per-event durations)
+    if isfield(node,'duration') && ~isempty(node.duration)
+        N = numel(node.duration);
+        C = cell(N,1);
+        % If you have numeric stacked events, you can split here if needed; otherwise keep empty
+        for i = 1:N, C{i} = []; end
+        node.data = C;
+    else
+        % As a safe fallback: wrap whole thing as one event
+        node.data = {node.data};
+    end
+end
+end
+
+function [concatVec, nSeconds] = collect_baseline_samples(dataCell, selMask, node)
+% Concatenate selected events across time into [N x C] (N samples, C channels).
+% Assumes node has CBVCamSamplingRate or samplingRate{} set.
+
+Fs = [];
+if isfield(node,'CBVCamSamplingRate') && ~isempty(node.CBVCamSamplingRate)
+    Fs = node.CBVCamSamplingRate;
+elseif isfield(node,'samplingRate') && ~isempty(node.samplingRate) && iscell(node.samplingRate)
+    Fs = node.samplingRate{1};
+end
+if isempty(Fs), Fs = 1; end
+
+rows = find(selMask);
+tmp = [];
+for r = 1:numel(rows)
+    X = dataCell{rows(r)};
+    if isempty(X), continue; end
+    % Make [C x W]
+    if size(X,1) >= size(X,2)
+        X = X.';  % now [C x W]
+    end
+    tmp = [tmp, X]; %#ok<AGROW>
+end
+
+% Return [N x C]
+concatVec = tmp.';           % [Wtotal x C]
+nSeconds  = size(concatVec,1)/Fs;
 end

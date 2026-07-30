@@ -253,7 +253,7 @@ if strcmp(saveFigs,'y') == true
     if ~exist(dirpath,'dir')
         mkdir(dirpath);
     end
-    savefig(figHandle,[dirpath animalID '_' fileID '_SingleTrialFig']);
+    % savefig(figHandle,[dirpath animalID '_' fileID '_SingleTrialFig']);
     saveas(figHandle,[dirpath animalID '_' fileID '_SingleTrialFig'],'tiff')
 end
 

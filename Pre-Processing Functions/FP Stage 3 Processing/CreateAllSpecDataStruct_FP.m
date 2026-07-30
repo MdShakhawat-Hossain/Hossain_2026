@@ -1,4 +1,4 @@
-function [] = CreateAllSpecDataStruct_FP(animalID,neuralDataTypes)
+function [] = CreateAllSpecDataStruct_FP(animalID,neuralDataTypes,varargin)
 %________________________________________________________________________________________________________________________
 % Written by Kevin L. Turner
 % The Pennsylvania State University, Dept. of Biomedical Engineering
@@ -6,13 +6,43 @@ function [] = CreateAllSpecDataStruct_FP(animalID,neuralDataTypes)
 %________________________________________________________________________________________________________________________
 %
 % Purpose: Combine spectrograms into a single file so it only has to be loaded one time in later analysis
+%
+% NEW (optional):
+%   'whichSpec' can be:
+%       'A'    -> only build AllSpecStructA
+%       'B'    -> only build AllSpecStructB
+%       'AB'   -> both (default; same behavior as before)
+%       {'A','B'} also supported
+%
+% Example:
+%   CreateAllSpecDataStruct_FP(animalID, neuralDataTypes, 'whichSpec','A');  % skip B
 %________________________________________________________________________________________________________________________
+
+% ---------------- NEW: whichSpec option (default = 'AB') ----------------
+p = inputParser;
+p.addParameter('whichSpec','AB',@(x) (ischar(x) || isstring(x) || iscellstr(x)));
+p.parse(varargin{:});
+whichSpec = p.Results.whichSpec;
+
+doA = false; doB = false;
+if iscell(whichSpec)
+    whichSpec = upper(string(whichSpec));
+    doA = any(whichSpec == "A");
+    doB = any(whichSpec == "B");
+else
+    whichSpec = upper(string(whichSpec));
+    doA = contains(whichSpec,"A");
+    doB = contains(whichSpec,"B");
+end
+% ----------------------------------------------------------------------
 
 AllSpecStructFileIDA = [animalID '_AllSpecStructA.mat'];
 AllSpecStructFileIDB = [animalID '_AllSpecStructB.mat'];
 % AllSpecStructFileIDC = [animalID '_AllSpecStructC.mat'];
+
 %% file list A
-% if ~exist(AllSpecStructFileIDA) == true
+if doA
+    % if ~exist(AllSpecStructFileIDA) == true
     AllSpecData = [];
     % Character list of all SpecData files
     specDataFileStruct = dir('*_SpecDataA.mat');
@@ -35,9 +65,12 @@ AllSpecStructFileIDB = [animalID '_AllSpecStructB.mat'];
     end
     disp('Saving structure...'); disp(' ')
     save(AllSpecStructFileIDA,'AllSpecData','-v7.3')
-% end
+    % end
+end
+
 %% file list B
-% if ~exist(AllSpecStructFileIDB) == true
+if doB
+    % if ~exist(AllSpecStructFileIDB) == true
     AllSpecData = [];
     % Character list of all SpecData files
     specDataFileStruct = dir('*_SpecDataB.mat');
@@ -60,8 +93,10 @@ AllSpecStructFileIDB = [animalID '_AllSpecStructB.mat'];
     end
     disp('Saving structure...'); disp(' ')
     save(AllSpecStructFileIDB,'AllSpecData','-v7.3')
-% end
-%% file list C
+    % end
+end
+
+%% file list C (unchanged)
 % % if ~exist(AllSpecStructFileIDC) == true
 %     AllSpecData = [];
 %     % Character list of all SpecData files

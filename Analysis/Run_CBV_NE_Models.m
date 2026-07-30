@@ -1,0 +1,414 @@
+%% ============================================================
+%  CBV model with NE only (NE kernel + optional NE nonlinearity)
+%  - NE NL options: 'hill' | 'bilateral_hill' | 'inverse' | 'logistic'
+%  - Fit modes:
+%       * 'joint'     : fit NE kernel (+ NL params) to CBV
+%       * 'sequential': identical here (no other drivers); supported for parity
+%  - Plots: kernel, NE-NL curve, Training (full + pred-only), Sleep tests
+%  - Saves: figures with *_NE, extracted params as ExtractedParameters_NE.mat
+% ============================================================
+clear; close all; clc;
+
+%% ---------------- Options ----------------
+opts.fit_mode               = 'sequential';        % 'joint' | 'sequential'
+opts.use_NE_NL              = true;           % keep NE nonlinearity
+opts.NE_NL_shape            = 'hill'; % 'hill' | 'bilateral_hill' | 'inverse' | 'logistic'
+opts.optimize_NE_threshold  = true;           % learn thrNE if true
+opts.NE_thresh_fixed        = 2.0;            % used if optimize_NE_threshold=false
+
+% --- sampling / kernels / smoothing ---
+opts.fs             = 30;      % Hz
+opts.kernel_len     = 15;      % seconds (length of gamma kernels)
+
+%% ---------------- Load training data ----------------
+if ~isfile('modelData.mat'), error('modelData.mat not found.'); end
+load('modelData_O.mat','modelData');
+
+fs = opts.fs;
+time_segment = ((0*fs)+1):(13*fs);
+
+NE    = modelData.train_NE(time_segment);   NE    = NE(:);
+CBV   = modelData.train_CBV(time_segment);  CBV   = CBV(:);
+CI95  = modelData.train_CBV_CI95(time_segment); CI95 = CI95(:);
+t = (1:numel(CBV))/fs - 1;
+
+%% ---------------- Colors ----------------
+COL_NE   = [0 0.7 0.0];
+COL_CBV  = [1 0 0];
+COL_LIN  = [0.4 0.4 0.4];
+COL_PRED = [0 0 0];
+
+%% ---------------- Kernels & helpers ----------------
+t_kernel = (0:1/fs:opts.kernel_len).';
+padK     = 5*fs;                       % symmetric pad length for filter edges
+
+gamma_fun = @(t,a,b) (t.^(a-1).*exp(-t./b)) ./ (b.^a .* gamma(a));
+k_NE   = @(p) -p(1)*gamma_fun(max(t_kernel-p(4),0),p(2),p(3));   % [amp,shape,scale,delay]
+
+% generic filtering with explicit pad length
+filtp = @(h,x,pN) filter(h,1,sympad(x,pN));
+trimf = @(y,pN) y(pN+1:end-pN);
+
+%% ---------------- Initial params & bounds ----------------
+% NE kernel: [amp, shape(a), scale(b), delay]
+p0_NE   = [0.005, 1, 0, 0];
+lb_NE   = [1e-6,  .1, 0, 0];
+ub_NE   = [10,   15, 10, 10];
+
+% Rough NE gamma initial (based on linear conv)
+NE_lin0   = trimf(filtp(k_NE(p0_NE), NE, padK), padK);
+gammaNE0  = max(0.05, 0.4*std(NE_lin0));
+
+% ---- Single-sided defaults (used for 'hill'/'inverse'/'logistic') ----
+lb_thr      = get_opt(opts, 'lb_thrNE',     0.1);
+ub_thr      = get_opt(opts, 'ub_thrNE',     10);
+lb_gammaNE  = get_opt(opts, 'lb_gammaNE',   0.0);
+ub_gammaNE  = get_opt(opts, 'ub_gammaNE',   10);
+
+% ---- Bilateral defaults (used only for 'bilateral_hill') ----
+opts.lb_thrNE_pos   = get_opt(opts, 'lb_thrNE_pos',   0.1);
+opts.ub_thrNE_pos   = get_opt(opts, 'ub_thrNE_pos',   5.0);
+opts.lb_gammaNE_pos = get_opt(opts, 'lb_gammaNE_pos', 0.0);
+opts.ub_gammaNE_pos = get_opt(opts, 'ub_gammaNE_pos', 5.0);
+opts.lb_thrNE_neg   = get_opt(opts, 'lb_thrNE_neg',   0.1);
+opts.ub_thrNE_neg   = get_opt(opts, 'ub_thrNE_neg',   5.0);
+opts.lb_gammaNE_neg = get_opt(opts, 'lb_gammaNE_neg', 0.0);
+opts.ub_gammaNE_neg = get_opt(opts, 'ub_gammaNE_neg', 5.0);
+
+% NE threshold initial value (used when optimize_NE_threshold=true)
+thr0 = get_opt(opts, 'NE_thresh_fixed', 2.0);
+
+% ---- Build param space (vector + indices) ----
+[param0, lb, ub, idx] = make_param_space_NE_full(opts, ...
+    p0_NE, lb_NE, ub_NE, ...
+    gammaNE0, lb_gammaNE, ub_gammaNE, thr0, lb_thr, ub_thr);
+
+%% ---------------- Optimizer options ----------------
+optz = optimoptions('fmincon', 'Algorithm','interior-point', ...
+    'Display','iter-detailed', 'MaxIterations',5000, ...
+    'MaxFunctionEvaluations',2e5, 'OptimalityTolerance',1e-9, ...
+    'StepTolerance',1e-12);
+
+%% ---------------- Fit ----------------
+fprintf('\n--- %s fit: NE %s ---\n', upper(opts.fit_mode), ...
+    tern(opts.use_NE_NL,'with NL','linear only'));
+
+switch lower(opts.fit_mode)
+    case 'joint'
+        obj = @(p) objective_NE_full(p, NE, CBV, k_NE, filtp, trimf, padK, opts, idx);
+        p_fit = fmincon(obj, param0, [], [], [], [], lb, ub, [], optz);
+
+    case 'sequential'
+        % same as joint here; provided for parity
+        obj = @(p) objective_NE_full(p, NE, CBV, k_NE, filtp, trimf, padK, opts, idx);
+        p_fit = fmincon(obj, param0, [], [], [], [], lb, ub, [], optz);
+
+    otherwise
+        error('Unknown fit_mode: %s', opts.fit_mode);
+end
+
+%% ---------------- Predictions & components (train) ----------------
+[pred_lin, pred_nl, parts] = predict_NE_full(p_fit, NE, k_NE, filtp, trimf, padK, opts, idx);
+
+NE_lin = parts.NE_lin; 
+NE_nl  = parts.NE_nl; 
+hNE    = parts.hNE;
+
+r_lin = corr(CBV, pred_lin, 'rows','complete');
+r_nl  = corr(CBV, pred_nl,  'rows','complete');
+
+%% ---------------- Print learned parameters ----------------
+fprintf('\n==== MODEL SUMMARY (NE only) ====\n');
+fprintf('Fit mode                 : %s\n', opts.fit_mode);
+fprintf('NE kernel:    amp=%.4f, shape=%.2f, scale=%.2f, delay=%.2f\n', p_fit(idx.NE));
+switch lower(opts.NE_NL_shape)
+    case {'hill','inverse','logistic'}
+        if opts.use_NE_NL
+            fprintf('NE gamma (slope)         : %.4f\n', p_fit(idx.gammaNE));
+            if opts.optimize_NE_threshold
+                fprintf('NE threshold (raw NE)    : %.4f\n', p_fit(idx.thrNE));
+            else
+                fprintf('NE threshold (raw NE)    : %.4f (fixed)\n', opts.NE_thresh_fixed);
+            end
+        end
+    case 'bilateral_hill'
+        if opts.use_NE_NL
+            fprintf('NE pos  thr=%.4f, gamma=%.4f\n', p_fit(idx.thrNE_pos), p_fit(idx.gammaNE_pos));
+            fprintf('NE neg  thr=%.4f, gamma=%.4f\n', p_fit(idx.thrNE_neg), p_fit(idx.gammaNE_neg));
+        end
+end
+fprintf('Training r_lin=%.3f | r_nl=%.3f\n', r_lin, r_nl);
+fprintf('Total free parameters    : %d\n', numel(p_fit));
+
+%% --- Visualize NE nonlinearity ---
+if opts.use_NE_NL
+    figure('Name','NE Nonlinearity (NE-only)','NumberTitle','off');
+    NE_vals = linspace(min(NE), max(NE), 400).';
+    scale = eval_NE_NL_curve(NE_vals, p_fit, idx, opts);
+    plot(NE_vals, scale, 'k', 'LineWidth',2);
+    xlabel('Raw NE (a.u.)'); ylabel('Gain scaling'); title('NE NL (NE-only)');
+    grid on; axis square;
+    print_papersafe(gcf,'NE_NL_Curve_NE');
+end
+
+%% ---------------- Plots ----------------
+% Kernel
+figure('Name','Kernel (NE-only)','NumberTitle','off');
+plot(t_kernel, hNE,'-','Color',COL_NE,'LineWidth',2); 
+xlabel('Lag (s)'); ylabel('Kernel amplitude'); grid on; axis square;
+legend('NE','Location','northeast'); title('Fitted NE kernel');
+print_papersafe(gcf,'Kernels_NE');
+
+% ---------- TRAINING: full (components) ----------
+figT_full = figure('Name','Training (Full, NE-only)','NumberTitle','off');
+subplot(211)
+hold on; axis square;
+plot_cbv_ci(gca, t, CBV, CI95, COL_CBV);
+pr = plot(t, CBV,     '-',  'Color',COL_CBV,  'LineWidth',1.6); 
+pn = plot(t, pred_nl, '-',  'Color',COL_PRED, 'LineWidth',1.6);
+pne= plot(t, NE_nl,   '-',  'Color',COL_NE,   'LineWidth',1.1);
+xlabel('Time (s)'); ylabel('\DeltaCBV (%)');
+legend([pr,pn,pne],{'CBV','Predicted CBV','NE comp'},'Location','best'); legend boxoff
+title(sprintf('Training (NE-only): r_{lin}=%.2f | r_{nl}=%.2f', r_lin, r_nl));
+print_papersafe(figT_full,'Training_Full_NE');
+
+% ---------- TRAINING: predicted-only (CBV vs Pred) ----------
+figT_pred = figure('Name','Training (PredOnly, NE-only)','NumberTitle','off');
+subplot(211)
+hold on; axis square;
+[~,pr2] = plot_cbv_ci(gca, t, CBV, CI95, COL_CBV);
+pn2 = plot(t, pred_nl,  '-', 'Color',COL_PRED, 'LineWidth',1.6);
+xlabel('Time (s)'); ylabel('\DeltaCBV (%)');
+legend([pr2,pn2],{'CBV','Predicted CBV'},'Location','best'); legend boxoff
+title('Training: CBV vs predictions (NE-only)');
+print_papersafe(figT_pred,'Training_PredOnly_NE');
+
+%% ---------------- Sleep transitions test ----------------
+ExtractedParameters_NE = struct();  % create container now
+if isfile('testData.mat')
+    load('testData.mat','testData');
+    trans_types = fieldnames(testData);
+
+    % FULL (components)
+    figS_full = figure('Name','Sleep (Full, NE-only)','NumberTitle','off'); 
+    for i = 1:min(numel(trans_types),4)
+        trans = trans_types{i};
+        NE_t   = testData.(trans).NE(:);
+        CBV_t  = testData.(trans).CBV(:);
+        CI95_t = testData.(trans).CBV_CI95(:);
+        t_test = (1:numel(CBV_t))/fs - 30;
+
+        [CBV_lin_t, CBV_nl_t, parts_t] = predict_NE_full(p_fit, NE_t, k_NE, filtp, trimf, padK, opts, idx);
+
+        % --- Save Sleep metrics ---
+        ExtractedParameters_NE.Sleep.(trans).r_lin   = corr(CBV_t, CBV_lin_t, 'rows','complete');
+        ExtractedParameters_NE.Sleep.(trans).r_nl    = corr(CBV_t, CBV_nl_t,  'rows','complete');
+        ExtractedParameters_NE.Sleep.(trans).R2_lin  = rsq(CBV_t, CBV_lin_t);
+        ExtractedParameters_NE.Sleep.(trans).R2_nl   = rsq(CBV_t, CBV_nl_t);
+        ExtractedParameters_NE.Sleep.(trans).AIC_lin = aic_ll(CBV_t, CBV_lin_t, 6);
+        ExtractedParameters_NE.Sleep.(trans).AIC_nl  = aic_ll(CBV_t, CBV_nl_t,  6);
+
+        subplot(2,2,i);
+        plot_cbv_ci(gca, t_test, CBV_t, CI95_t, COL_CBV); hold on;
+        pPr = plot(t_test, CBV_nl_t,  '-', 'Color',COL_PRED,'LineWidth',1.5);
+        pNEt= plot(t_test, parts_t.NE_nl,   '-', 'Color',COL_NE,   'LineWidth',1.0);
+        legend([pPr,pNEt],{'Pred','NE comp'},'Location','best'); legend boxoff;
+        xlabel('Time (s)'); ylabel('\DeltaCBV (%)'); grid on; axis square;
+        title(trans);
+    end
+    print_papersafe(figS_full,'Sleep_Full_NE');
+
+    % PREDICTED-ONLY
+    figS_pred = figure('Name','Sleep (PredOnly, NE-only)','NumberTitle','off'); 
+    for i = 1:min(numel(trans_types),4)
+        trans = trans_types{i};
+        NE_t   = testData.(trans).NE(:);
+        CBV_t  = testData.(trans).CBV(:);
+        CI95_t = testData.(trans).CBV_CI95(:);
+        t_test = (1:numel(CBV_t))/fs - 30;
+
+        [~, CBV_nl_t] = predict_NE_full(p_fit, NE_t, k_NE, filtp, trimf, padK, opts, idx);
+
+        subplot(2,2,i);
+        [~, pr] = plot_cbv_ci(gca, t_test, CBV_t, CI95_t, COL_CBV); hold on;
+        pN = plot(t_test, CBV_nl_t,  '-', 'Color',COL_PRED,'LineWidth',1.5);
+        xlabel('Time (s)'); ylabel('\DeltaCBV (%)'); grid on; axis square;
+        legend([pr,pN],{'CBV','Predicted CBV'},'Location','best'); legend boxoff;
+        title(trans);
+    end
+    print_papersafe(figS_pred,'Sleep_PredOnly_NE');
+end
+
+%% ---------- container & save ----------
+ExtractedParameters_NE.Options = opts;
+ExtractedParameters_NE.Fit.idx = idx;
+ExtractedParameters_NE.Fit.p_fit = p_fit;
+ExtractedParameters_NE.Fit.kernels.hNE = hNE;
+
+% ---------- TRAINING features ----------
+ExtractedParameters_NE.Training.r_lin   = r_lin;
+ExtractedParameters_NE.Training.r_nl    = r_nl;
+ExtractedParameters_NE.Training.R2_lin  = rsq(CBV, pred_lin);
+ExtractedParameters_NE.Training.R2_nl   = rsq(CBV, pred_nl);
+% k (free params) for NE-only: 4 kernel + (NL params: 0/1/2 or 4), use 6 or 8 in AIC as in your other scripts
+k_for_aic = numel(p_fit);
+ExtractedParameters_NE.Training.AIC_lin = aic_ll(CBV, pred_lin, max(6,k_for_aic)); 
+ExtractedParameters_NE.Training.AIC_nl  = aic_ll(CBV, pred_nl,  max(6,k_for_aic));
+
+save('ExtractedParameters_NE.mat','ExtractedParameters_NE','-v7.3');
+
+%% ============================================================
+%  Helper functions
+% ============================================================
+function y = sympad(x, n)
+x = x(:);
+if n <= 0, y = x; return; end
+y = [flipud(x(1:n)); x; flipud(x(max(end-n+1,1):end))];
+end
+
+function s = tern(cond, a, b)
+if cond, s = a; else, s = b; end
+end
+
+function [hCI,hCBV] = plot_cbv_ci(ax, tvec, cbv, ci95, col, varargin)
+if nargin < 5 || isempty(col), col = [1 0 0]; end
+if isempty(ax) || ~ishandle(ax), ax = gca; end
+axes(ax); hold(ax,'on');
+if ~isempty(ci95)
+    hCI = fill([tvec(:); flipud(tvec(:))], ...
+               [cbv(:)+ci95(:); flipud(cbv(:)-ci95(:))], ...
+               col, 'EdgeColor','none','FaceAlpha',0.25, ...
+               'HandleVisibility','on');
+else
+    hCI = gobjects(1);
+end
+hCBV = plot(ax, tvec, cbv, '-', 'Color',col, 'LineWidth',1.5, varargin{:});
+end
+
+function print_papersafe(fig, basename)
+set(fig,'Renderer','painters','PaperPositionMode','auto');
+print(fig,'-dpdf','-painters','-fillpage',[basename '.pdf']);
+print(fig,'-dpng','-r300',[basename '.png']);
+end
+
+function val = rsq(y, yhat)
+y=y(:); yhat=yhat(:); m=mean(y,'omitnan');
+SSres = nansum((y - yhat).^2);
+SStot = nansum((y - m   ).^2);
+val = 1 - SSres/max(SStot,eps);
+end
+
+function a = aic_ll(y, yhat, k)
+y=y(:); yhat=yhat(:);
+n = numel(y);
+SSE = nansum((y - yhat).^2);
+a = n*log(max(SSE/n,eps)) + 2*k;
+end
+
+%% ============================================================
+%  Parameterization & prediction (NE-only)
+% ============================================================
+function [p0, lb, ub, idx] = make_param_space_NE_full(opts, ...
+    p0_NE, lb_NE, ub_NE, gammaNE0, lb_gammaNE, ub_gammaNE, thr0, lb_thr, ub_thr)
+vec = []; L = []; U = []; idx = struct();
+
+% NE kernel (4)
+idx.NE = (numel(vec)+1):(numel(vec)+4); vec = [vec, p0_NE]; L = [L, lb_NE]; U = [U, ub_NE];
+
+% NE NL parameters
+switch lower(opts.NE_NL_shape)
+    case {'inverse','hill','logistic'}
+        if opts.use_NE_NL
+            idx.gammaNE = numel(vec)+1; vec = [vec, gammaNE0]; L = [L, lb_gammaNE]; U = [U, ub_gammaNE];
+            if opts.optimize_NE_threshold
+                idx.thrNE = numel(vec)+1; vec = [vec, thr0]; L = [L, lb_thr]; U = [U, ub_thr];
+            else
+                idx.thrNE = [];
+            end
+        else
+            idx.gammaNE = []; idx.thrNE = [];
+        end
+    case 'bilateral_hill'
+        if opts.use_NE_NL
+            lb_gpos = get_opt(opts, 'lb_gammaNE_pos', 0.0);  ub_gpos = get_opt(opts, 'ub_gammaNE_pos', 3.0);
+            lb_tpos = get_opt(opts, 'lb_thrNE_pos',   0.1);  ub_tpos = get_opt(opts, 'ub_thrNE_pos',   3.0);
+            lb_gneg = get_opt(opts, 'lb_gammaNE_neg', 0.0);  ub_gneg = get_opt(opts, 'ub_gammaNE_neg', 3.0);
+            lb_tneg = get_opt(opts, 'lb_thrNE_neg',   0.1);  ub_tneg = get_opt(opts, 'ub_thrNE_neg',   3.0);
+            idx.gammaNE_pos = numel(vec)+1; vec = [vec, 1.5]; L = [L, lb_gpos]; U = [U, ub_gpos];
+            idx.thrNE_pos   = numel(vec)+1; vec = [vec, 0.8]; L = [L, lb_tpos]; U = [U, ub_tpos];
+            idx.gammaNE_neg = numel(vec)+1; vec = [vec, 1.5]; L = [L, lb_gneg]; U = [U, ub_gneg];
+            idx.thrNE_neg   = numel(vec)+1; vec = [vec, 0.8]; L = [L, lb_tneg]; U = [U, ub_tneg];
+        else
+            idx.gammaNE_pos = []; idx.thrNE_pos = []; idx.gammaNE_neg = []; idx.thrNE_neg = [];
+        end
+    otherwise
+        error('Unknown opts.NE_NL_shape: %s', opts.NE_NL_shape);
+end
+
+p0 = vec; lb = L; ub = U;
+end
+
+function J = objective_NE_full(p, NE, CBV, k_NE, filtp, trimf, padK, opts, idx)
+[~, pred_nl] = predict_NE_full(p, NE, k_NE, filtp, trimf, padK, opts, idx);
+res = pred_nl - CBV;
+if any(~isfinite(res)), J = 1e12; else, J = norm(res,2); end
+end
+
+function [pred_lin, pred_nl, parts] = predict_NE_full(p, NE, k_NE, filtp, trimf, padK, opts, idx)
+% Unpack kernel
+pNE = p(idx.NE);   hNE = k_NE(pNE);
+
+% Linear convolution
+NE_lin = trimf(filtp(hNE, NE, padK), padK);
+
+% NL
+NE_nl  = NE_lin;
+if opts.use_NE_NL
+    NE_raw = NE(:);
+    scale  = apply_NE_scalar_NL(NE_raw, p, idx, opts);
+    NE_nl  = NE_lin .* scale;
+end
+
+pred_lin = NE_lin;
+pred_nl  = NE_nl;
+
+parts = struct('NE_lin',NE_lin,'NE_nl',NE_nl,'hNE',hNE);
+end
+
+%% ---------------- NE NL helpers ----------------
+function scale = apply_NE_scalar_NL(xraw, p, idx, opts)
+switch lower(opts.NE_NL_shape)
+    case 'inverse'
+        gamma = p(idx.gammaNE);
+        thr   = tern(opts.optimize_NE_threshold, p(idx.thrNE), opts.NE_thresh_fixed);
+        scale = 1 ./ (1 + gamma .* max(xraw - thr, 0));
+    case 'hill'
+        gamma = p(idx.gammaNE);
+        thr   = tern(opts.optimize_NE_threshold, p(idx.thrNE), opts.NE_thresh_fixed);
+        x_pos = max(xraw,0);
+        scale = 1 ./ (1 + (x_pos ./ max(thr,1e-6)).^gamma);
+    case 'logistic'
+        gamma = p(idx.gammaNE);
+        thr   = tern(opts.optimize_NE_threshold, p(idx.thrNE), opts.NE_thresh_fixed);
+        scale = 1 ./ (1 + exp(gamma * (xraw - thr)));
+    case 'bilateral_hill'
+        gamma_pos = p(idx.gammaNE_pos); thr_pos = p(idx.thrNE_pos);
+        gamma_neg = p(idx.gammaNE_neg); thr_neg = p(idx.thrNE_neg);
+        x_pos  = max(xraw,0);
+        x_negm = max(-xraw,0);
+        scale_pos = 1 ./ (1 + (x_pos  ./ max(thr_pos,1e-6)).^gamma_pos);
+        scale_neg = 1 ./ (1 + (x_negm ./ max(thr_neg,1e-6)).^gamma_neg);
+        scale = ones(size(xraw));
+        mask = (xraw>=0); scale(mask) = scale_pos(mask); scale(~mask) = scale_neg(~mask);
+    otherwise
+        scale = ones(size(xraw));
+end
+end
+
+function scale = eval_NE_NL_curve(xvals, p_fit, idx, opts)
+scale = apply_NE_scalar_NL(xvals, p_fit, idx, opts);
+end
+
+function v = get_opt(s, field, dflt)
+if isfield(s, field) && ~isempty(s.(field)), v = s.(field); else, v = dflt; end
+end

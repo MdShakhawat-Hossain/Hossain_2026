@@ -35,9 +35,9 @@ filtForceSensor = filtfilt(sos1,g1,resample(ProcData.data.forceSensor,resample_r
 EMG = filtfilt(sos1,g1,resample(ProcData.data.EMG.emg,resample_rate,ProcData.notes.dsFs));% ProcData.data.EMG.emg; 
 EMGSignal = ProcData.data.EMG.emgSignal;
 % stimulations
-LPadSol = ProcData.data.stimulations.LPadSol;
-RPadSol = ProcData.data.stimulations.RPadSol;
-AudSol = ProcData.data.stimulations.AudSol;
+% LPadSol = ProcData.data.stimulations.LPadSol;
+% RPadSol = ProcData.data.stimulations.RPadSol;
+% AudSol = ProcData.data.stimulations.AudSol;
 % NE data
 
 NE_GFP = resample(ProcData.data.GFP.P_NE,resample_rate,ProcData.notes.dsFs);
@@ -87,9 +87,9 @@ indecesMax = max([filtACh_GFP]);
 % force_Yvals = 1.20*max(indecesMax)*ones(size(binForce));
 % forceInds = binForce.*force_Yvals;
 % whiskInds = binWhiskers.*whisking_Yvals;
-LPad_Yvals = 1.30*max(indecesMax)*ones(size(LPadSol));
-RPad_Yvals = 1.30*max(indecesMax)*ones(size(RPadSol));
-Aud_Yvals = 1.30*max(indecesMax)*ones(size(AudSol));
+% LPad_Yvals = 1.30*max(indecesMax)*ones(size(LPadSol));
+% RPad_Yvals = 1.30*max(indecesMax)*ones(size(RPadSol));
+% Aud_Yvals = 1.30*max(indecesMax)*ones(size(AudSol));
 
 % set force indeces
 % for x = 1:length(forceInds)
@@ -103,6 +103,17 @@ Aud_Yvals = 1.30*max(indecesMax)*ones(size(AudSol));
 %         whiskInds(1,x) = NaN;
 %     end
 % end
+
+%% stimulations
+LPadSol = ProcData.data.stimulations.LPadSol;
+RPadSol = ProcData.data.stimulations.RPadSol;
+AudSol = ProcData.data.stimulations.AudSol;
+OptoStim = ProcData.data.stimulations.OptoStim;
+
+LPad_Yvals = 1.30*max(indecesMax)*ones(size(LPadSol));
+RPad_Yvals = 1.30*max(indecesMax)*ones(size(RPadSol));
+Aud_Yvals = 1.30*max(indecesMax)*ones(size(AudSol));
+OptoStim_Yvals = 1.30*max(indecesMax)*ones(size(OptoStim));
 %% get the sleep score
 % TableSize = length(ProcData.sleep.logicals.Manual.awakeLogical);
             
@@ -171,7 +182,7 @@ SleepDummy = 1:5:ProcData.notes.trialDuration_sec;
 % GammaArousalLabels = 1.30*max(indecesMax)*GammaArousalLabels;
 %% Figure
 figHandle = figure;
-% Sleep Score data
+%% Sleep Score data
 ax1 = subplot(9,1,2:3);
 s1 = scatter(SleepDummy/60',AwakeStage,'s','MarkerFaceColor','k','MarkerEdgeColor','k');
 hold on
@@ -181,6 +192,18 @@ legend([s1,s2,s3],'Awake','NREM','REM')
 % set(gca,'Xticklabel',[])
 set(gca,'Yticklabel',[])
 xlim([0,(ProcData.notes.trialDuration_sec/60)])
+
+%% Stimulation
+% ax2 = subplot(9,1,5);
+% 
+% s6 = scatter(OptoStim/60,OptoStim_Yvals,'v','MarkerEdgeColor','k','MarkerFaceColor','g');
+% 
+% set(gca,'TickLength',[0,0])
+% % set(gca,'Xticklabel',[])
+% % set(gca,'box','off')
+% % axis tight
+% xlim([0,(ProcData.notes.trialDuration_sec/60)])
+
 % ECoG
 % ax2 = subplot(9,1,2);
 % plot((1:length(EEG_LH))/resample_rate,EEG_LH,'color',colors('deep carrot orange'),'LineWidth',1);
@@ -194,29 +217,68 @@ xlim([0,(ProcData.notes.trialDuration_sec/60)])
 % axis tight
 
 %% Left cortical electrode spectrogram
-ax3 = subplot(9,1,5:6);
-Semilog_ImageSC(T/60,F,cortical_LHnormS,'y')
+ax3 = subplot(9,1,7:9);
+
+% --- Spectrogram ---
+Semilog_ImageSC(T/60, F, cortical_LHnormS, 'y');  % your helper
 axis xy
 c6 = colorbar;
-% ylabel(c6,'\DeltaP/P (%)')
-caxis([-100,100])
-% ylabel('Frequency (Hz)')
-% set(gca,'Yticklabel','10^1')
+caxis([-100, 100])
 yticks([4 8 15 30 100])
-xlim([0,ProcData.notes.trialDuration_sec/60])
-ylim([1.5,59])
+xlim([0, ProcData.notes.trialDuration_sec/60])
+ylim([1.5, 59])                     % keep your current visible range
 xlabel('Time (min)')
 set(gca,'TickLength',[0,0])
 set(gca,'box','off')
 ylabel('Frequency (Hz)')
 
-yyaxis right
-% ylabel('Power(%)')
+% ============ Hypnogram strip ABOVE current ylim ============
+% User control: thickness of the strip as a fraction of the current y-range
+STRIP_FRAC_SPECT = 0.5;            % try 0.05–0.12
 
-set(gca,'Yticklabel',[])
-% set(gca,'Xticklabel',[])
-% xline(OptoStim/60,'k');
-% xline((OptoStim+5)/60,'r');
+% Time bins (5 s):
+timeVec = SleepDummy/60;            % minutes
+binDur  = 5/60;                     % minutes
+
+% Build stage vector (1=Awake, 2=NREM, 3=REM)
+stageVec = nan(size(timeVec));
+stageVec(~isnan(AwakeStage)) = 1;
+stageVec(~isnan(NREMStage))  = 2;
+stageVec(~isnan(REMStage))   = 3;
+
+% Compute new top limit and draw strip
+yl = ylim;                           % [1.5, 59]
+yr = yl(2) - yl(1);
+delta = STRIP_FRAC_SPECT * yr;
+
+b_old = yl(2);                       % current top of spectrogram view (59)
+b_new = b_old + delta;               % extend axis upward for strip
+
+ylim([yl(1), b_new]);                % extend axis to include the strip zone
+
+yBottom = b_old;                     % strip starts at old top
+yTop    = b_new;                     % and extends upward
+
+hold on
+for i = 1:length(stageVec)
+    if ~isnan(stageVec(i))
+        switch stageVec(i)
+            case 1, c = [0 0 0];                  % Awake (black)
+            case 2, c = [0.3010 0.7450 0.9330];   % NREM  (blue)
+            case 3, c = [1 0 0];                  % REM   (red)
+        end
+        patch([timeVec(i), timeVec(i)+binDur, timeVec(i)+binDur, timeVec(i)], ...
+              [yBottom,    yBottom,            yTop,              yTop], ...
+              c, 'EdgeColor','none');
+    end
+end
+hold off
+% ============================================================
+
+% Optional: keep y-tick labels on the left only
+yyaxis right
+set(gca,'YTickLabel',[])
+
 %% Axes properties
 linkaxes([ax1,ax3],'x')
 
@@ -226,6 +288,7 @@ ax3Pos = get(ax3,'position');
 
 
 ax3Pos(3) = ax1Pos(3);
+% ax2Pos(3) = ax1Pos(3);
 
 ax1Pos(4) = ax1Pos(4)+0.07;
 % ax2Pos(4) = ax2Pos(4)+0.08;
@@ -264,4 +327,4 @@ set(ax3,'position',ax3Pos);
 % end
 
 % end
-xlim([12 24])
+xlim([3 18])

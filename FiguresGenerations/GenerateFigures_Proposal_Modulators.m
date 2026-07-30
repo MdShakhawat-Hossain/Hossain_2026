@@ -189,15 +189,34 @@ figHandle = figure;
 % set(gca,'box','off')
 % % axis tight
 %% Sleep Score data
-ax2 = subplot(9,1,1:2);
-s1 = scatter(SleepDummy/60',AwakeStage,'s','MarkerFaceColor','k','MarkerEdgeColor','k');
-hold on
-s2 = scatter(SleepDummy/60',NREMStage,'s','MarkerFaceColor',[0.3010 0.7450 0.9330],'MarkerEdgeColor',[0.3010 0.7450 0.9330]);
-s3 = scatter(SleepDummy/60',REMStage,'s','MarkerFaceColor','r','MarkerEdgeColor','r');
-legend([s1,s2,s3],'Awake','NREM','REM')
-% set(gca,'Xticklabel',[])
-set(gca,'Yticklabel',[])
-xlim([0,(ProcData.notes.trialDuration_sec/60)])
+% ax2 = subplot(9,1,1:3);
+% 
+% timeVec = SleepDummy/60;
+% 
+% stairs(timeVec, AwakeStage, 'k-', 'LineWidth', 2); hold on
+% stairs(timeVec, NREMStage, 'Color', [0.3010 0.7450 0.9330], 'LineWidth', 2);
+% stairs(timeVec, REMStage,  'r-', 'LineWidth', 2);
+% 
+% legend('Awake','NREM','REM')
+% set(gca,'YTickLabel',[])
+% xlim([0, (ProcData.notes.trialDuration_sec/60)])
+% timeVec = SleepDummy/60;  % convert to minutes
+% 
+% plot(timeVec, AwakeStage, 'k-', 'LineWidth', 2); hold on
+% plot(timeVec, NREMStage, 'Color', [0.3010 0.7450 0.9330], 'LineWidth', 2);
+% plot(timeVec, REMStage,  'r-', 'LineWidth', 2);
+% 
+% legend('Awake','NREM','REM')
+% set(gca,'YTickLabel',[])
+% xlim([0, (ProcData.notes.trialDuration_sec/60)])
+% s1 = scatter(SleepDummy/60',AwakeStage,'s','MarkerFaceColor','k','MarkerEdgeColor','k');
+% hold on
+% s2 = scatter(SleepDummy/60',NREMStage,'s','MarkerFaceColor',[0.3010 0.7450 0.9330],'MarkerEdgeColor',[0.3010 0.7450 0.9330]);
+% s3 = scatter(SleepDummy/60',REMStage,'s','MarkerFaceColor','r','MarkerEdgeColor','r');
+% legend([s1,s2,s3],'Awake','NREM','REM')
+% % set(gca,'Xticklabel',[])
+% set(gca,'Yticklabel',[])
+% xlim([0,(ProcData.notes.trialDuration_sec/60)])
 %% Whisker angle
 % ax2 = subplot(9,1,2:3);
 % p1 = plot((1:length(filteredWhiskerAngle))/(resample_rate*60),-filteredWhiskerAngle,'color',colors('dark pink'),'LineWidth',1);
@@ -249,72 +268,215 @@ xlim([0,(ProcData.notes.trialDuration_sec/60)])
 % set(gca,'Xticklabel',[])
 % set(gca,'Yticklabel',[])
 % xlim([0,(ProcData.notes.trialDuration_sec/60)])
-%% Green
-ax7 = subplot(9,1,[4:9]);
-% s1 = scatter(SleepDummy/60',AwakeStage + max(filtACh_CBV) ,'s','MarkerFaceColor','k','MarkerEdgeColor','k');
+%% ==================== USER CONTROLS ====================
+% Zoom factors (0 < ZOOM <= 1): smaller = more zoom (tighter y-limits)
+ZOOM_CBV = .1;     % CBV panel zoom (try 0.6–0.9)
+ZOOM_NE  = 0.85;     % NE/ACh panel zoom (try 0.7–0.95)
+
+% Padding (as fractions of data span) BEFORE zoom is applied
+CBV_PAD_BOTTOM_FRAC = 0.05;
+CBV_PAD_TOP_FRAC    = 0.05;
+CBV_STRIP_FRAC      = 0.05;   % thickness of CBV hypnogram strip (as fraction of y-range)
+
+NE_PAD_BOTTOM_FRAC  = 0.05;
+NE_PAD_TOP_FRAC     = 0.10;
+STRIP_FRAC_NEACH    = 0.075;  % thickness of NE/ACh hypnogram strip (as fraction of y-range)
+
+%% ==================== CBV (top panel) with ROBUST ZOOM ====================
+ax7 = subplot(9,1,[1:4]);
+timeVec = SleepDummy/60;          % minutes, each value = 5s bin center
+binDur  = 5/60;                   % bin duration in minutes
+
+% ---- Zoom controls ----
+CBV_COVERAGE       = .985;   % keep central 70% of values (=> [15th, 85th] percentiles)
+ZOOM_CBV           = 1;   % shrink padded window around the central band (0<Z<=1; smaller=tighter)
+CBV_PAD_BOTTOM_FRAC= 0.04;   % bottom padding as fraction of robust span (before zoom)
+CBV_PAD_TOP_FRAC   = 0.04;   % top padding as fraction of robust span (before zoom)
+CBV_STRIP_FRAC     = 0.05;   % hypnogram strip thickness (fraction of final y-range)
+
+% --- Plot CBV LH and RH ---
+hCBV_L = plot((1:length(filtACh_CBV))/(resample_rate*60), filtACh_CBV, ...
+     'color', [71 3 6]/255, 'LineWidth', 1); hold on
+hCBV_R = plot((1:length(filtNE_CBV))/(resample_rate*60), filtNE_CBV, ...
+     'color', [255 0 60]/255, 'LineWidth', 1);
+ylabel('CBV \DeltaF/F (%)')
+xlim([0, (ProcData.notes.trialDuration_sec/60)])
+
+% --- Robust limits from central percentiles (ignores outliers) ---
+cbvVec = [filtACh_CBV(:); filtNE_CBV(:)];
+cbvVec = cbvVec(~isnan(cbvVec));
+
+pLo = (1 - CBV_COVERAGE)/2 * 100;    % e.g., coverage=0.70 -> 15th & 85th
+pHi = 100 - pLo;
+
+% percentiles (requires Statistics Toolbox; if missing, tell me and I'll add a fallback)
+robLo = prctile(cbvVec, pLo);
+robHi = prctile(cbvVec, pHi);
+robSpan = max(robHi - robLo, eps);
+
+% Base padded window around the robust band (pre-zoom)
+padB = CBV_PAD_BOTTOM_FRAC * robSpan;
+padT = CBV_PAD_TOP_FRAC    * robSpan;
+baseMin = robLo - padB;
+baseMax = robHi + padT;
+baseSpan = baseMax - baseMin;
+
+% Apply ZOOM (never smaller than a tiny epsilon so it doesn't collapse)
+targetSpan = max(ZOOM_CBV * baseSpan, 1e-9);
+
+% Keep center of the robust band in place; distribute slack as in original pads
+center = 0.5 * (robLo + robHi);
+% How much of baseSpan sits below vs above center:
+wBelow = (center - baseMin);
+wAbove = (baseMax - center);
+denom  = max(wBelow + wAbove, eps);
+% New min/max around center with same relative proportions
+ymin_CBV = center - targetSpan * (wBelow / denom);
+ymax_CBV = center + targetSpan * (wAbove / denom);
+ylim([ymin_CBV, ymax_CBV]);
+
+% --- Hypnogram strip: start at current top, extend upward by CBV_STRIP_FRAC ---
+yl = ylim;
+yrange = yl(2) - yl(1);
+delta = CBV_STRIP_FRAC * yrange;
+b_old = yl(2);
+b_new = b_old + delta;
+ylim([yl(1), b_new]);
+
+yBottom = b_old; 
+yTop    = b_new;
+
+% Build stage vector (1=Awake, 2=NREM, 3=REM)
+stageVec = nan(size(timeVec));
+stageVec(~isnan(AwakeStage)) = 1;
+stageVec(~isnan(NREMStage))  = 2;
+stageVec(~isnan(REMStage))   = 3;
+
+% Draw hypnogram strip
+for i = 1:length(stageVec)
+    if ~isnan(stageVec(i))
+        switch stageVec(i)
+            case 1, c = [0 0 0];                  % Awake
+            case 2, c = [0.3010 0.7450 0.9330];   % NREM
+            case 3, c = [1 0 0];                  % REM
+        end
+        patch([timeVec(i), timeVec(i)+binDur, timeVec(i)+binDur, timeVec(i)], ...
+              [yBottom, yBottom, yTop, yTop], c, 'EdgeColor','none');
+    end
+end
+
+% --- Legend for CBV + sleep states (kept as before) ---
+lineThickness = 8;
+hAwake = plot(nan, nan, '-', 'Color',[0 0 0], 'LineWidth', lineThickness);
+hNREM  = plot(nan, nan, '-', 'Color',[0.3010 0.7450 0.9330], 'LineWidth', lineThickness);
+hREM   = plot(nan, nan, '-', 'Color',[1 0 0], 'LineWidth', lineThickness);
+legend([hCBV_L hCBV_R hAwake hNREM hREM], ...
+       {'CBV LH','CBV RH','Awake','NREM','REM'}, 'Location','best');
+%% ==================== NE & ACh (bottom panel) ====================
+ax5 = subplot(9,1,[6:9]);
+
+% --- Plot ACh (right) and NE (left) ---
+yyaxis right
+hACh = plot((1:length(filtACh_GFP))/(resample_rate*60), filtACh_GFP, '-', ...
+     'color', [0 0.4470 0.7410], 'LineWidth', 1);
+ylabel('ACh \DeltaF/F (Z)')
+ax = gca;  ax.YColor = [0 0.4470 0.7410];
+
 hold on
-% s2 = scatter(SleepDummy/60',NREMStage + max(filtACh_CBV) ,'s','MarkerFaceColor',[0.3010 0.7450 0.9330],'MarkerEdgeColor',[0.3010 0.7450 0.9330]);
-% s3 = scatter(SleepDummy/60',REMStage + max(filtACh_CBV) ,'s','MarkerFaceColor','r','MarkerEdgeColor','r');
-% legend([s1,s2,s3],'Awake','NREM','REM')
-% k1= plot((1:length(filtACh_GFP))/(resample_rate*60),filtACh_GFP,'color',[0 0.4470 0.7410],'LineWidth',1);
-% ylim([-3 4])
-% k1 = plot((1:length(filtACh_CBV))/(resample_rate*60),filtACh_CBV,'color',[0.1350 0.0780 0.6840],'LineWidth',1);
-% ylim([-3 5])
-% k2 = plot((1:length(filtNE_GFP))/(resample_rate*60),filtNE_GFP,'color',[0.4660 0.6740 0.1880],'LineWidth',1);
+yyaxis left
+hNE = plot((1:length(filtNE_GFP))/(resample_rate*60), filtNE_GFP, '-', ...
+     'color', [0.4660 0.6740 0.1880], 'LineWidth', 1);
+ylabel('NE \DeltaF/F (Z)')
+xlim([0, (ProcData.notes.trialDuration_sec/60)])
+ax.YColor = [0.4660 0.6740 0.1880];
 
-% ylabel('\Delta F/F (%)')
-% hold on
+% --- Left axis (NE): tight limits + zoom, ensure 0 is included (for alignment) ---
+yyaxis left
+minNE  = min(filtNE_GFP(~isnan(filtNE_GFP)));
+maxNE  = max(filtNE_GFP(~isnan(filtNE_GFP)));
+spanNE = max(maxNE - minNE, eps);
 
-% yyaxis right
-k2 = plot((1:length(filtACh_GFP))/(resample_rate*60),filtACh_GFP,'color',[0.4660 0.6740 0.1880],'LineWidth',1);
-ylabel('\Delta F/F (%)')
+padB_NE = NE_PAD_BOTTOM_FRAC * spanNE;
+padT_NE = NE_PAD_TOP_FRAC    * spanNE;
 
-ylim([-1.5 3]);
-% legend([k1,k2],'LC','Cortex')
-legend([k2],'CaMKIIA')
-xlim([0,(ProcData.notes.trialDuration_sec/60)])
-set(gca,'box','off')
-axis tight
+baseMin_NE = min(minNE, 0) - padB_NE;   % include 0 if below data
+baseMax_NE = max(maxNE, 0) + padT_NE;   % include 0 if above data
+baseSpan_NE = baseMax_NE - baseMin_NE;
 
-% ax7.YAxis(1).Color = [0.1350 0.0780 0.6840];
-% ax7.YAxis(2).Color = [ 0.6350 0.0780 0.1840]';
-%% ax5 = subplot(9,1,[6:7]);
-% 
-% plot((1:length(filtNE_GFP))/(resample_rate),filtNE_GFP,'color',[0.4660 0.6740 0.1880],'LineWidth',1);
-% ylim([-3.5 4])
-% ylabel('\Delta F/F (Z)')
-% hold on
-% % yyaxis right
-% plot((1:length(filtACh_GFP))/(resample_rate),filtACh_GFP,'color',[0 0.4470 0.7410],'LineWidth',1);
-% ylim([-3.5 4])
-% legend('NE','ACh')
-% ylabel('\Delta F/F (Z)')
-% xlim([0,(ProcData.notes.trialDuration_sec)])
-%% CBV
-% ax6 = subplot(9,1,[6:9]);
-% s1 = scatter(SleepDummy/60',AwakeStage + max(filtNE_CBV) ,'s','MarkerFaceColor','k','MarkerEdgeColor','k');
-% hold on
-% s2 = scatter(SleepDummy/60',NREMStage + max(filtNE_CBV) ,'s','MarkerFaceColor',[0.3010 0.7450 0.9330],'MarkerEdgeColor',[0.3010 0.7450 0.9330]);
-% s3 = scatter(SleepDummy/60',REMStage + max(filtNE_CBV) ,'s','MarkerFaceColor','r','MarkerEdgeColor','r');
-% % legend([s1,s2,s3],'Awake','NREM','REM')
-% % k1 = plot((1:length(filtACh_CBV))/(resample_rate*60),filtACh_CBV,'color',[0.1350 0.0780 0.6840],'LineWidth',1);
-% % ylim([-3 5])
-% 
-% k2 = plot((1:length(filtNE_CBV))/(resample_rate*60),filtNE_CBV,'color',[ 0.6350 0.0780 0.1840],'LineWidth',1);
-% % ylim([-2 2])
-% ylabel('\Delta F/F (%)')
-% xlim([0,(ProcData.notes.trialDuration_sec/60)])
-% % xline(OptoStim/60,'k');
-% % xline((OptoStim+5)/60,'r');
-% legend([s1,s2,s3,k2],'Awake','NREM','REM','CBV')
-% % legend([s1,s2,s3,k1,k2],'Awake','NREM','REM','LH','CBV')
-% 
-% % set(gca,'TickLength',[0,0])
-% % set(gca,'Xticklabel',[])
-% set(gca,'box','off')
-% axis tight
+targetSpan_NE = max(ZOOM_NE * baseSpan_NE, maxNE - minNE);
 
-%ECoG
+% distribute slack proportional to pads, but ensure 0 stays inside
+slack_NE = targetSpan_NE - (maxNE - minNE);
+wB_NE = padB_NE; wT_NE = padT_NE; denom_NE = max(wB_NE + wT_NE, eps);
+ymin_NE = minNE - slack_NE * (wB_NE / denom_NE);
+ymax_NE = maxNE + slack_NE * (wT_NE / denom_NE);
+
+% ensure 0 is inside (expand minimally if needed)
+if ymin_NE > 0, ymin_NE = 0; end
+if ymax_NE < 0, ymax_NE = 0; end
+ylim([ymin_NE, ymax_NE]);
+yl_left = ylim;
+
+% Fraction of zero on LEFT axis (for alignment)
+fLeft = (0 - yl_left(1)) / (yl_left(2) - yl_left(1));
+fLeft = min(max(fLeft, 0.05), 0.95);
+
+% --- Rescale RIGHT axis (ACh) so zero aligns with LEFT zero ---
+yyaxis right
+minA  = min(filtACh_GFP(~isnan(filtACh_GFP)));
+maxA  = max(filtACh_GFP(~isnan(filtACh_GFP)));
+
+Sreq = 0;
+if minA < 0 && fLeft > 0,         Sreq = max(Sreq, (-minA) / fLeft);       end
+if maxA > 0 && (1 - fLeft) > 0,   Sreq = max(Sreq,  maxA / (1 - fLeft));   end
+S = max(Sreq, 1e-6) * 1.05;  % 5% headroom
+Rmin_new = -fLeft * S;
+Rmax_new = (1 - fLeft) * S;
+ylim([Rmin_new, Rmax_new]);
+
+% --- Hypnogram strip ABOVE the data on RIGHT axis ---
+yl_right = ylim;
+yRangeR  = yl_right(2) - yl_right(1);
+delta_NE = STRIP_FRAC_NEACH * yRangeR;
+
+b_old = yl_right(2);                  % current top before strip
+b_new = b_old + delta_NE;             % new top including strip
+
+% Keep zero alignment after extending top: adjust lower bound accordingly
+a_new = -fLeft * b_new / (1 - fLeft);
+ylim([a_new, b_new]);
+
+yBottom = b_old;  yTop = b_new;
+
+% Build stage vector & draw hypnogram
+stageVec = nan(size(timeVec));        % 1=Awake, 2=NREM, 3=REM
+stageVec(~isnan(AwakeStage)) = 1;
+stageVec(~isnan(NREMStage))  = 2;
+stageVec(~isnan(REMStage))   = 3;
+
+ph = gobjects(0);
+for i = 1:length(stageVec)
+    if ~isnan(stageVec(i))
+        switch stageVec(i)
+            case 1, c = [0 0 0];                  % Awake
+            case 2, c = [0.3010 0.7450 0.9330];   % NREM
+            case 3, c = [1 0 0];                  % REM
+        end
+        ph(end+1) = patch([timeVec(i), timeVec(i)+binDur, timeVec(i)+binDur, timeVec(i)], ...
+                          [yBottom, yBottom, yTop, yTop], c, 'EdgeColor','none');
+    end
+end
+% If needed to ensure traces are drawn on top: uistack(ph, 'bottom');
+
+% --- Legend ---
+lineThickness = 8;
+yyaxis right
+hAwake = plot(nan, nan, '-', 'Color',[0 0 0], 'LineWidth', lineThickness);
+hNREM  = plot(nan, nan, '-', 'Color',[0.3010 0.7450 0.9330], 'LineWidth', lineThickness);
+hREM   = plot(nan, nan, '-', 'Color',[1 0 0], 'LineWidth', lineThickness);
+legend([hACh hNE hAwake hNREM hREM], {'ACh','NE','Awake','NREM','REM'}, 'Location','best');
+
+%% ECoG
 % ax7 = subplot(9,1,8:9);
 % plot((1:length(EEG_LH))/(resample_rate*60),EEG_LH,'color',colors('deep carrot orange'),'LineWidth',1);
 % % xlim([0,ProcData.notes.trialDuration_sec/60])
@@ -343,10 +505,8 @@ axis tight
 % yyaxis right
 % ylabel('Right cortical LFP')
 % set(gca,'Yticklabel',[])
-
-
 %% Axes properties
-linkaxes([ax2,ax7],'x') %,ax8 
+linkaxes([ax7,ax5],'x')  
 
 % ax1Pos = get(ax1,'position');
 % ax2Pos = get(ax2,'position');
@@ -418,4 +578,15 @@ linkaxes([ax2,ax7],'x') %,ax8
 % end
 
 % end
-xlim([12 24])
+xlim([3 18])
+
+set(findall(figHandle,'-property','FaceAlpha'),'FaceAlpha',1);
+set(findall(figHandle,'-property','EdgeAlpha'),'EdgeAlpha',1);
+
+set(figHandle,'Renderer','painters','PaperPositionMode','auto');  % force vector renderer
+print(figHandle,'-dpdf','-painters','-bestfit','-r600','D:\NEACh011_240130_14_22_04.pdf');
+
+
+savefig(figHandle,'D:\NEACh011_240130_14_22_04.fig');
+print(figHandle,'-dpng','-r300','D:\NEACh011_240130_14_22_04.png');
+close(figHandle);

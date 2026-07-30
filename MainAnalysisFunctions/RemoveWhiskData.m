@@ -18,7 +18,7 @@ x = 1;
         % StimWhiskSamples = binWhisker((PreStimSampleNumber + 1) :StimSampleNumber);
         % WhiskNumber = sum(StimWhiskSamples);
 
-        startTime = eventTimes(a,1) - 15;
+        startTime = eventTimes(a,1) - 5;
         endTime = eventTimes(a,1) + 15;
 
         resampledWhisk = WhiskerAngle(round(startTime*samplingRate):round(endTime*samplingRate));

@@ -8,6 +8,9 @@ function [FiltArray] = FilterEvents_FP(DataStruct, Criteria)
 %
 % Purpose: Filters a data structure according to a set of user-defined criteria.
 %________________________________________________________________________________________________________________________
+if ~isstruct(DataStruct) || ~isfield(DataStruct,'data')
+    error('FilterEvents_FP:BadInput','DataStruct must be a RestData leaf struct with a .data field.');
+end
 
 FName = Criteria.Fieldname;
 Comp = Criteria.Comparison;

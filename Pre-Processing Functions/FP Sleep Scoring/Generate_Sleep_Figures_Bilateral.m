@@ -320,7 +320,7 @@ set(ax7,'position',ax7Pos);
         if ~exist(dirpath,'dir')
             mkdir(dirpath);
         end
-        savefig(figHandle,[dirpath animalID '_' fileID '_SleepScore']);
+        % savefig(figHandle,[dirpath animalID '_' fileID '_SleepScore']);
         saveas(figHandle,[dirpath animalID '_' fileID '_SleepScore'],'tiff')
     end
     close all

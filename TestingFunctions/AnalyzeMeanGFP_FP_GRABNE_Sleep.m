@@ -113,6 +113,7 @@ AnalysisResults.(animalID).MeanGFP.Rest.GFP.IndACh = ACh_ProcRestData;
 AnalysisResults.(animalID).MeanGFP.Rest.GFP.IndNE = NE_ProcRestData;
 AnalysisResults.(animalID).MeanGFP.Rest.GFP.FileIDs = finalRestFileIDs;
 %% analyze [GFP] during periods of brief whisking (<2.5 seconds)
+%{
 % pull data from EventData.mat structure
 [whiskLogical] = FilterEvents_IOS(EventData.GFP.P_ACh.whisk,WhiskCriteria);
 [puffLogical] = FilterEvents_IOS(EventData.GFP.P_ACh.whisk,WhiskPuffCriteria);
@@ -155,6 +156,7 @@ AnalysisResults.(animalID).MeanGFP.Whisk.GFP.MeanNE = NE_whiskGFPMean;
 AnalysisResults.(animalID).MeanGFP.Whisk.GFP.IndACh = ACh_whiskGFP;
 AnalysisResults.(animalID).MeanGFP.Whisk.GFP.IndNE = NE_whiskGFP;
 AnalysisResults.(animalID).MeanGFP.Whisk.GFP.FileIDs = finalWhiskFileIDs;
+%}
 %% analyze [GFP] during periods of stimulation
 % % if firstHrs == "true"
 %     % pull data from EventData.mat structure

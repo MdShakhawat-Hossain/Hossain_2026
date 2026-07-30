@@ -1,0 +1,138 @@
+% SCRIPT to correct for hemodynamic artifacts in fiber photometry data
+%
+% This script uses a multiple linear regression model to learn the temporal 
+% filter (hemodynamic response) from a control fluorescent signal (GFP) and a 
+% cerebral blood volume (CBV) signal. It then uses this filter to remove 
+% artifacts from a GCaMP signal.
+clc; clear all; close all
+
+%% 1. Load Data
+% Make sure the .mat files are in your MATLAB path.
+try
+    load('Whisk_GFP_Data.mat');  
+    load('WhiskData.mat');     
+    disp('Data loaded successfully.');
+catch ME
+    error('Could not load the .mat files. Please ensure Whisk_GFP_Data.mat and WhiskData.mat are in the MATLAB path.');
+end
+
+% Extract data into column vectors
+GFP       = Whisk_GFP_Data.ShortWhisks.GFP.GFP(:);
+CBV_GFP   = Whisk_GFP_Data.ShortWhisks.CBV.CBV(:);
+GCaMP     = WhiskData.Whisk_CaMk(:);
+CBV_GCaMP = WhiskData.Whisk_CBV(:);
+
+% Ensure all vectors are the same length, trimming if necessary
+minLength = min([length(GFP), length(CBV_GFP), length(GCaMP), length(CBV_GCaMP)]);
+GFP = GFP(1:minLength);
+CBV_GFP = CBV_GFP(1:minLength);
+GCaMP = GCaMP(1:minLength);
+CBV_GCaMP = CBV_GCaMP(1:minLength);
+
+%% 2. Find Central Time Lag
+% We use cross-correlation to find the central point of the hemodynamic
+% response to build our analysis window around.
+maxLagSamples = 100; 
+[c, lags] = xcorr(GFP, CBV_GFP, maxLagSamples, 'coeff');
+[~, I] = max(abs(c));
+centralLag = lags(I);
+fprintf('Central lag found: %d samples\n', centralLag);
+
+%% 3. Build a Multiple Linear Regression Model
+% We model the artifact as a weighted sum of the CBV signal over a window of lags.
+% This allows us to learn the shape of the hemodynamic response.
+
+% Define a window of lags around the central lag (e.g., +/- 20 samples)
+lagWindow = -20:20;
+lagsToTest = centralLag + lagWindow;
+
+% Create a design matrix 'X' where each column is a time-shifted CBV_GFP signal
+numSamples = length(GFP);
+numLags = length(lagsToTest);
+X_gfp = zeros(numSamples, numLags);
+
+for i = 1:numLags
+    % circshift is an easy way to create lagged regressors
+    X_gfp(:, i) = circshift(CBV_GFP, lagsToTest(i));
+end
+
+% Add a column of ones for the intercept term
+X_gfp_with_intercept = [X_gfp, ones(numSamples, 1)];
+
+% Solve for the regression coefficients (the filter weights 'b')
+% b = X \ y is MATLAB's way of solving the linear system X*b = y
+b = X_gfp_with_intercept \ GFP;
+
+% The learned filter is the set of coefficients for the lagged regressors
+learned_filter = b(1:end-1);
+
+%% 4. Predict the Hemodynamic Artifact in the GCaMP Channel
+% Create the same design matrix using the CBV_GCaMP signal
+X_gcamp = zeros(numSamples, numLags);
+for i = 1:numLags
+    X_gcamp(:, i) = circshift(CBV_GCaMP, lagsToTest(i));
+end
+X_gcamp_with_intercept = [X_gcamp, ones(numSamples, 1)];
+
+% Predict the artifact by applying the learned filter
+gcamp_artifact_predicted = X_gcamp_with_intercept * b;
+
+%% 5. Correct the GCaMP Signal
+% Subtract the predicted artifact from the original GCaMP signal.
+gcamp_corrected = GCaMP - gcamp_artifact_predicted;
+
+%% 6. Visualize the Results
+
+time = (1:length(GCaMP))'; 
+figure('Name', 'Hemodynamic Artifact Correction Results (MLR Model)', 'NumberTitle', 'off', 'Color', 'w', 'Position', [100 100 800 1000]);
+
+% Subplot 1: Show the learned temporal filter (Hemodynamic Response)
+subplot(4, 1, 1);
+plot(lagWindow, learned_filter, '-o', 'MarkerFaceColor', 'b');
+title('Step 1: Learned Hemodynamic Response Filter');
+xlabel('Lag relative to central lag (samples)');
+ylabel('Weight');
+grid on;
+xline(0, 'r--', 'DisplayName', 'Central Lag');
+
+% Subplot 2: Show the quality of the model fit on the GFP data
+subplot(4, 1, 2);
+gfp_artifact_predicted = X_gfp_with_intercept * b;
+plot(time, GFP, 'Color', [0.5 0.5 0.5], 'DisplayName', 'Original GFP');
+hold on;
+plot(time, gfp_artifact_predicted, 'r', 'DisplayName', 'Predicted Artifact');
+title('Step 2: Model Fit on GFP Data');
+xlabel('Time (samples)');
+ylabel('Signal');
+legend show;
+grid on;
+
+% Subplot 3: Show the original GCaMP and the new predicted artifact
+subplot(4, 1, 3);
+plot(time, GCaMP, 'b', 'DisplayName', 'Original GCaMP');
+hold on;
+plot(time, gcamp_artifact_predicted, 'r', 'DisplayName', 'Predicted Artifact (MLR Model)');
+title('Step 3: Predicted Artifact in GCaMP Channel');
+xlabel('Time (samples)');
+ylabel('Signal');
+legend show;
+grid on;
+
+% Subplot 4: Compare the Original and Corrected GCaMP signals
+subplot(4, 1, 4);
+plot(time, GCaMP, 'b', 'DisplayName', 'Original GCaMP');
+hold on;
+plot(time, gcamp_corrected, 'g', 'LineWidth', 1.5, 'DisplayName', 'Corrected GCaMP');
+title('Step 4: Final Corrected GCaMP Signal');
+xlabel('Time (samples)');
+ylabel('Signal');
+legend show;
+grid on;
+
+
+figure;
+plot(time, GCaMP, 'b', 'DisplayName', 'Original GCaMP');
+hold on;
+plot(time, gcamp_corrected, 'g', 'LineWidth', 1.5, 'DisplayName', 'Corrected GCaMP');
+
+plot(time, ((GCaMP+1) + (gcamp_corrected+1))-2, 'k', 'LineWidth', 1.5, 'DisplayName', 'Corrected GCaMP');

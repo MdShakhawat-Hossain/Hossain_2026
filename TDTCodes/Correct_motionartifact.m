@@ -1,32 +1,63 @@
-function [Data] =  Correct_motionartifact(Data,Params)    
+function Data = Correct_motionartifact(Data, Params)
+% Correct_motionartifact
+% Robust spike removal (incl. negative spikes) to protect downstream fits.
+%
+% INPUTS
+%   Data   : [N x 3] raw channels (e.g., 405/465/560)
+%   Params : struct with Params.DataFs (Hz)
+%
+% OUTPUT
+%   Data   : same size, with impulsive spikes replaced by local median
+%
+% NOTES
+% - This replaces your old global-range thresholding (which misses negative spikes).
+% - Uses a Hampel-style detector: local median + local MAD (robust scale).
+% - Designed specifically for 1–2 sample “skyscraper” spikes at high Fs.
 
-    % as there may be spikes, which will totally change the polynominal fit
-    % first conduct a median filter to remove potential spikes
-    filt_window = 5;
-    Medfit.F405 = medfilt1(Data(:,1), filt_window*Params.DataFs);
-    Medfit.F465 = medfilt1(Data(:,2), filt_window*Params.DataFs);
-    Medfit.F560 = medfilt1(Data(:,3), filt_window*Params.DataFs);
-
-    Residual.F405 = Data(:,1)-Medfit.F405;
-    Residual.F465 = Data(:,2)-Medfit.F465;
-    Residual.F560 = Data(:,3)-Medfit.F560;
-
-    spike_thresh = 3;
-
-    removeSpike.F405 = Residual.F405 >= spike_thresh*(max(Medfit.F405)-min(Medfit.F405));
-    removeSpike.F465 = Residual.F465 >= spike_thresh*(max(Medfit.F465)-min(Medfit.F465));
-    removeSpike.F560 = Residual.F560 >= spike_thresh*(max(Medfit.F560)-min(Medfit.F560));
-
-    if any(removeSpike.F405)
-        disp('Spikes in 405 channel');
-        Data(removeSpike.F405,1) = Medfit.F405(removeSpike.F405);
+    if size(Data,2) ~= 3
+        error('Correct_motionartifact expects Data to be [N x 3] (405/465/560).');
     end
-    if any(removeSpike.F465)
-        disp('Spikes in 465 channel');
-        Data(removeSpike.F465,2) = Medfit.F465(removeSpike.F465);
+    if ~isfield(Params,'DataFs') || isempty(Params.DataFs) || Params.DataFs <= 0
+        error('Params.DataFs must be provided and > 0.');
     end
-    if any(removeSpike.F560)
-        disp('Spikes in 560 channel');
-        Data(removeSpike.F560,3) = Medfit.F560(removeSpike.F560);
+
+    Fs = Params.DataFs;
+
+    % --- Tunable parameters (good defaults for Fs~1017 Hz) ---
+    winSec = 0.05;                  % 50 ms window targets 1–2 sample spikes robustly
+    winN   = max(11, round(winSec*Fs));
+    if mod(winN,2) == 0, winN = winN + 1; end   % force odd
+
+    k = 15;                          % threshold in robust sigmas (5–8 typical for spike-only)
+    minSigma = eps;                 % prevent divide-by-zero in flat segments
+
+    % If you want debug prints, set this true:
+    doPrint = false;
+
+    % --- Spike removal per channel ---
+    for ch = 1:3
+        x = Data(:,ch);
+
+        % Local median baseline
+        medx = movmedian(x, winN, 'omitnan');
+
+        % Residual and local MAD-based scale
+        res  = x - medx;
+        madx = movmedian(abs(res), winN, 'omitnan');  % local MAD proxy
+        sigma = 1.4826 * madx;                        % MAD->sigma approx (normal assumption)
+        sigma(sigma < minSigma) = minSigma;
+
+        % Detect BOTH positive and negative spikes
+        spikeIdx = abs(res) > (k * sigma);
+
+        % Replace spikes with local median
+        x(spikeIdx) = medx(spikeIdx);
+
+        Data(:,ch) = x;
+
+        if doPrint && any(spikeIdx)
+            fprintf('Spike removal: channel %d -> %d samples replaced (win=%d, k=%.1f)\n', ...
+                ch, nnz(spikeIdx), winN, k);
+        end
     end
-    
+end

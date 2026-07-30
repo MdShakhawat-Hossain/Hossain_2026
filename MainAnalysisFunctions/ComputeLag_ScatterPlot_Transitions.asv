@@ -1,0 +1,95 @@
+% Combined Code: Compute lag, shift signals, and plot transition scatter plots for selected subjects
+clc; close all;
+clearvars -except AnalysisResults
+% Configuration
+sample_rate = 30;
+selectedSubjects = {'NEACh059','NEACh061','NEACh065','NEACh066'};  
+saveLags = struct();
+
+% Colors and transitions
+transitionNames = {'AWAKEtoNREM','NREMtoREM','NREMtoAWAKE','REMtoAWAKE'};
+transitionColors = struct( ...
+    'AWAKEtoNREM', {{'k','c'}}, ...
+    'NREMtoREM', {{'c','r'}}, ...
+    'NREMtoAWAKE', {{'c','k'}}, ...  % early, late
+    'REMtoAWAKE', {{'r','k'}});
+
+% Legend mapping based on early/late portions of transitions
+legendLabels = struct( ...
+    'AWAKEtoNREM', {{'AWAKE', 'NREM'}}, ...
+    'NREMtoREM', {{'NREM', 'REM'}}, ...
+    'NREMtoAWAKE', {{'NREM', 'AWAKE'}}, ...
+    'REMtoAWAKE', {{'REM', 'AWAKE'}});
+
+    % hScatter = figure('Name', sprintf('Transition Scatter Plots (Shifted CBV): %s', subjID), 'NumberTitle','off');
+%% ---- 3. Scatter plots for transitions using lag ----
+hScatter = figure('Name', 'Transition Scatter Plots (Shifted CBV)', 'NumberTitle','off');
+
+% Loop over subjects
+for s = 1:length(selectedSubjects)
+    subjID = selectedSubjects{s};
+
+    try
+        GCaMP = AnalysisResults.(subjID).Stim.P_NE.RPadSol.GFP.GFP;
+        CBV   = AnalysisResults.(subjID).Stim.P_NE.RPadSol.CBV.CBV;
+    catch
+        warning('Skipping %s: missing Stim data', subjID);
+        continue;
+    end
+
+    minLen = min(length(GCaMP), length(CBV));
+    GCaMP = GCaMP(1:minLen);
+    CBV = CBV(1:minLen);
+
+    [xcorr_vals, lags] = xcorr(GCaMP - mean(GCaMP), CBV - mean(CBV), 'coeff');
+    [~, maxIdx] = max(abs(xcorr_vals));
+    bestLag = lags(maxIdx);
+
+    for t = 1:length(transitionNames)
+        transName = transitionNames{t};
+        colors = transitionColors.(transName);
+        labels = legendLabels.(transName);
+
+        try
+            GCaMP_trans = AnalysisResults.(subjID).Transitions.(transName).GRAB_NE;
+            CBV_trans = AnalysisResults.(subjID).Transitions.(transName).NE_CBV;
+        catch
+            warning('%s missing transition %s', subjID, transName);
+            continue;
+        end
+
+        % Apply lag
+        if bestLag > 0
+            CBV_shifted_trans = [CBV_trans(bestLag+1:end), zeros(1, bestLag)];
+        elseif bestLag < 0
+            CBV_shifted_trans = [zeros(1, -bestLag), CBV_trans(1:end+bestLag)];
+        else
+            CBV_shifted_trans = CBV_trans;
+        end
+
+        % Plot into shared subplots
+        subplot(2,2,t); hold on;
+        h1 = scatter(GCaMP_trans(1:900), CBV_shifted_trans(1:900), 15, colors{1}, 'filled', 'DisplayName', labels{1});
+        h2 = scatter(GCaMP_trans(901:1800), CBV_shifted_trans(901:1800), 15, colors{2}, 'filled', 'DisplayName', labels{2});
+        title(transName, 'Interpreter','none');
+        xlabel('GCaMP'); ylabel('CBV'); axis square;
+
+        % Show legend only once per subplot (first subject only)
+        if s == 1
+            legend([h1 h2], labels, 'Location', 'best');
+        end
+    end
+end
+% 
+% % Save after all subjects are added
+% savefig(hScatter, fullfile(pwd, 'AllSubjects_TransitionScatter.fig'));
+% print(hScatter, fullfile(pwd, 'AllSubjects_TransitionScatter.pdf'), '-dpdf', '-painters');
+
+
+    %% Save Transition Scatter figure
+    dirpath = fullfile(pwd,sprintf('AnalysisFigure'));
+    if ~exist(dirpath,'dir')
+        mkdir(dirpath);
+    end
+    savefig(hScatter, fullfile(dirpath, sprintf('TransitionScatter.fig')));
+    print(hScatter, fullfile(dirpath, sprintf('TransitionScatter.pdf')), '-dpdf', '-painters');

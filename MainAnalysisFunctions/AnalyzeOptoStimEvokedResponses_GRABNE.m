@@ -58,18 +58,18 @@ offset = EventData.CBV.P_NE.whisk.epoch.offset;
             end
             % pull data from EventData.mat structure
             allOptoStimFilter = FilterEvents_IOS(EventData.CBV.P_NE.stim,OptoStimCriteria);
-            [AChallOptoStimCBVData] = EventData.CBV.P_ACh.stim.NormData(allOptoStimFilter,:);
-            [NEallOptoStimCBVData] = EventData.CBV.P_NE.stim.NormData(allOptoStimFilter,:);
-            [AChallOptoStimGFPData] = EventData.GFP.P_ACh.stim.NormData(allOptoStimFilter,:);
-            [NEallOptoStimGFPData] = EventData.GFP.P_NE.stim.NormData(allOptoStimFilter,:); 
+            [AChallOptoStimCBVData] = EventData.CBV.P_ACh.stim.data(allOptoStimFilter,:);
+            [NEallOptoStimCBVData] = EventData.CBV.P_NE.stim.data(allOptoStimFilter,:);
+            [AChallOptoStimGFPData] = EventData.GFP.P_ACh.stim.data(allOptoStimFilter,:);
+            [NEallOptoStimGFPData] = EventData.GFP.P_NE.stim.data(allOptoStimFilter,:); 
     
             [allOptoStimCortMUAData_LH] = EventData.cortical_LH.corticalPower.stim.NormData(allOptoStimFilter,:);
             [allOptoStimCortGamData_LH] = EventData.cortical_LH.gammaBandPower.stim.NormData(allOptoStimFilter,:);
 
-            [allOptoStimCortMUAData_RH] = EventData.cortical_RH.corticalPower.stim.NormData(allOptoStimFilter,:);
-            [allOptoStimCortGamData_RH] = EventData.cortical_RH.gammaBandPower.stim.NormData(allOptoStimFilter,:);
-    
-            [allOptoStimPupilData] = EventData.Pupil.Diameter.stim.NormData(allOptoStimFilter,:);
+            % [allOptoStimCortMUAData_RH] = EventData.cortical_RH.corticalPower.stim.NormData(allOptoStimFilter,:);
+            % [allOptoStimCortGamData_RH] = EventData.cortical_RH.gammaBandPower.stim.NormData(allOptoStimFilter,:);
+            % 
+            [allOptoStimPupilData] = EventData.Pupil.zDiameter.stim.data(allOptoStimFilter,:); %EventData.Pupil.Diameter.stim.NormData(allOptoStimFilter,:);
 
             [allOptoStimFileIDs] = EventData.CBV.P_NE.stim.fileIDs(allOptoStimFilter,:);
             [allOptoStimEventTimes] = EventData.CBV.P_NE.stim.eventTime(allOptoStimFilter,:);
@@ -82,15 +82,15 @@ offset = EventData.CBV.P_NE.whisk.epoch.offset;
             [finalOptoStimCortMUAData_LH,~,~,~] = RemoveInvalidData_IOS(allOptoStimCortMUAData_LH,allOptoStimFileIDs,allOptoStimDurations,allOptoStimEventTimes,ManualDecisions);
             [finalOptoStimCortGamData_LH,~,~,~] = RemoveInvalidData_IOS(allOptoStimCortGamData_LH,allOptoStimFileIDs,allOptoStimDurations,allOptoStimEventTimes,ManualDecisions);
             
-            [finalOptoStimCortMUAData_RH,~,~,~] = RemoveInvalidData_IOS(allOptoStimCortMUAData_RH,allOptoStimFileIDs,allOptoStimDurations,allOptoStimEventTimes,ManualDecisions);
-            [finalOptoStimCortGamData_RH,~,~,~] = RemoveInvalidData_IOS(allOptoStimCortGamData_RH,allOptoStimFileIDs,allOptoStimDurations,allOptoStimEventTimes,ManualDecisions);
+            % [finalOptoStimCortMUAData_RH,~,~,~] = RemoveInvalidData_IOS(allOptoStimCortMUAData_RH,allOptoStimFileIDs,allOptoStimDurations,allOptoStimEventTimes,ManualDecisions);
+            % [finalOptoStimCortGamData_RH,~,~,~] = RemoveInvalidData_IOS(allOptoStimCortGamData_RH,allOptoStimFileIDs,allOptoStimDurations,allOptoStimEventTimes,ManualDecisions);
 
             [finalOptoStimPupilData,~,~,~] = RemoveInvalidData_IOS(allOptoStimPupilData,allOptoStimFileIDs,allOptoStimDurations,allOptoStimEventTimes,ManualDecisions);
             % lowpass filter each stim event and mean-subtract by the first 2 seconds
             clear procOptoStimGFPData procOptoStimCBVData procOptoStimCBVData procOptoStimCortMUAData_LH procOptoStimCortMUAData_RH procOptoStimPupilData procOptoStimCortGamData_LH procOptoStimCortGamData_RH finalOptoStimStartTimes finalOptoStimEndTimes finalOptoStimFiles
             ii = 1;
             for hh = 1:size(NEfinalOptoStimCBVData,1)
-                stimStartTime = round(finalOptoStimFileEventTimes(hh,1),1) - 2;
+                stimStartTime = round(finalOptoStimFileEventTimes(hh,1),1) - 5;
                 stimEndTime = stimStartTime + 15;
                 finalOptoStimFileID = finalOptoStimFileIDs{hh,1};
                 if stimStartTime >= 0.5 && stimEndTime <= (trialDuration_sec - 0.5)
@@ -101,16 +101,16 @@ offset = EventData.CBV.P_NE.whisk.epoch.offset;
     
                     stimCortMUAarray_LH = finalOptoStimCortMUAData_LH(hh,:);
                     stimCortGamArray_LH = finalOptoStimCortGamData_LH(hh,:);
-                    stimCortMUAarray_RH = finalOptoStimCortMUAData_RH(hh,:);
-                    stimCortGamArray_RH = finalOptoStimCortGamData_RH(hh,:);
+                    % stimCortMUAarray_RH = finalOptoStimCortMUAData_RH(hh,:);
+                    % stimCortGamArray_RH = finalOptoStimCortGamData_RH(hh,:);
 
                     stimPupilarray = finalOptoStimPupilData(hh,:);
     
-                    AChfiltOptoStimCBVarray = sgolayfilt(AChstimCBVarray,3,9);
-                    NEfiltOptoStimCBVarray = sgolayfilt(NEstimCBVarray,3,9);
-                    AChfiltOptoStimGFParray = sgolayfilt(AChstimGFParray,3,9);
-                    NEfiltOptoStimGFParray = sgolayfilt(NEstimGFParray,3,9);
-                    PupilfiltOptoStimarray = sgolayfilt(stimPupilarray,3,9);
+                    AChfiltOptoStimCBVarray = AChstimCBVarray;%sgolayfilt(AChstimCBVarray,3,9);
+                    NEfiltOptoStimCBVarray = NEstimCBVarray;%sgolayfilt(NEstimCBVarray,3,9);
+                    AChfiltOptoStimGFParray = AChstimGFParray;%sgolayfilt(AChstimGFParray,3,9);
+                    NEfiltOptoStimGFParray = NEstimGFParray;%sgolayfilt(NEstimGFParray,3,9);
+                    PupilfiltOptoStimarray = stimPupilarray;%sgolayfilt(stimPupilarray,3,9);
     
                     AChprocOptoStimCBVData(hh,:) = AChfiltOptoStimCBVarray - mean(AChfiltOptoStimCBVarray(1:(offset*samplingRate)));
                     NEprocOptoStimCBVData(hh,:) = NEfiltOptoStimCBVarray - mean(NEfiltOptoStimCBVarray(1:(offset*samplingRate)));
@@ -121,8 +121,8 @@ offset = EventData.CBV.P_NE.whisk.epoch.offset;
                     procOptoStimCortMUAData_LH(hh,:) = stimCortMUAarray_LH - mean(stimCortMUAarray_LH(1:(offset*samplingRate)));
                     procOptoStimCortGamData_LH(hh,:) = stimCortGamArray_LH - mean(stimCortGamArray_LH(1:(offset*samplingRate)));
                     
-                    procOptoStimCortMUAData_RH(hh,:) = stimCortMUAarray_RH - mean(stimCortMUAarray_RH(1:(offset*samplingRate)));
-                    procOptoStimCortGamData_RH(hh,:) = stimCortGamArray_RH - mean(stimCortGamArray_RH(1:(offset*samplingRate)));
+                    % procOptoStimCortMUAData_RH(hh,:) = stimCortMUAarray_RH - mean(stimCortMUAarray_RH(1:(offset*samplingRate)));
+                    % procOptoStimCortGamData_RH(hh,:) = stimCortGamArray_RH - mean(stimCortGamArray_RH(1:(offset*samplingRate)));
                     
                     finalOptoStimStartTimes(ii,1) = stimStartTime;
                     finalOptoStimEndTimes(ii,1) = stimEndTime;
@@ -144,10 +144,10 @@ offset = EventData.CBV.P_NE.whisk.epoch.offset;
             meanOptoStimCortGamData_LH = mean(procOptoStimCortGamData_LH,1)*100;
             stdOptoStimCortGamData_LH = std(procOptoStimCortGamData_LH,0,1)*100;
 
-            meanOptoStimCortMUAData_RH = mean(procOptoStimCortMUAData_RH,1)*100;
-            stdOptoStimCortMUAData_RH = std(procOptoStimCortMUAData_RH,0,1)*100;
-            meanOptoStimCortGamData_RH = mean(procOptoStimCortGamData_RH,1)*100;
-            stdOptoStimCortGamData_RH = std(procOptoStimCortGamData_RH,0,1)*100;
+            % meanOptoStimCortMUAData_RH = mean(procOptoStimCortMUAData_RH,1)*100;
+            % stdOptoStimCortMUAData_RH = std(procOptoStimCortMUAData_RH,0,1)*100;
+            % meanOptoStimCortGamData_RH = mean(procOptoStimCortGamData_RH,1)*100;
+            % stdOptoStimCortGamData_RH = std(procOptoStimCortGamData_RH,0,1)*100;
 
             meanOptoStimPupilData = mean(procOptoStimPupilData,1);
             stdOptoStimPupilData = std(procOptoStimPupilData,0,1);
@@ -180,69 +180,69 @@ offset = EventData.CBV.P_NE.whisk.epoch.offset;
             msOptoStimCortS_Vals_LH = (meanOptoStimCortS_LH - baseMatrixOptoStimCortS_Vals_LH);  
             
             % right hemispheres
-            stimCortZhold_RH = [];
-            for jj = 1:length(finalOptoStimFiles)
-                % load normalized one-second bin data from each file
-                stimFileID = finalOptoStimFiles{jj,1};
-                stimSpecDataFileID = [animalID '_' stimFileID '_SpecDataB.mat'];
-                stimSpecField = 'cortical_RH';
-                for kk = 1:length(AllSpecData.(stimSpecField).fileIDs)
-                    if strcmp(AllSpecData.(stimSpecField).fileIDs{kk,1},stimSpecDataFileID) == true
-                        stimCorticalS_Data_RH = AllSpecData.(stimSpecField).normS{kk,1};
-                        F = AllSpecData.(stimSpecField).F{kk,1};
-                        T = round(AllSpecData.(stimSpecField).T{kk,1},1);
-                    end
-                end
-                stimStartTimeIndex = find(T == round(finalOptoStimStartTimes(jj,1),1));
-                stimStartTimeIndex = stimStartTimeIndex(1);
-                stimDurationIndex = find(T == round(finalOptoStimEndTimes(jj,1),1));
-                stimDurationIndex = stimDurationIndex(end);
-                stimCortS_Vals_RH = stimCorticalS_Data_RH(:,stimStartTimeIndex:stimDurationIndex);
-                stimCortZhold_RH = cat(3,stimCortZhold_RH,stimCortS_Vals_RH);
-            end
-            % cortical mean-subtract by first 3 seconds prior to stimulus
-            meanOptoStimCortS_RH = mean(stimCortZhold_RH,3);
-            baseOptoStimCortS_Vals_RH = mean(meanOptoStimCortS_RH(:,1:1.5*specSamplingRate),2);
-            baseMatrixOptoStimCortS_Vals_RH = baseOptoStimCortS_Vals_RH.*ones(size(meanOptoStimCortS_RH));
-            msOptoStimCortS_Vals_RH = (meanOptoStimCortS_RH - baseMatrixOptoStimCortS_Vals_RH);   
+            % stimCortZhold_RH = [];
+            % for jj = 1:length(finalOptoStimFiles)
+            %     % load normalized one-second bin data from each file
+            %     stimFileID = finalOptoStimFiles{jj,1};
+            %     stimSpecDataFileID = [animalID '_' stimFileID '_SpecDataB.mat'];
+            %     stimSpecField = 'cortical_RH';
+            %     for kk = 1:length(AllSpecData.(stimSpecField).fileIDs)
+            %         if strcmp(AllSpecData.(stimSpecField).fileIDs{kk,1},stimSpecDataFileID) == true
+            %             stimCorticalS_Data_RH = AllSpecData.(stimSpecField).normS{kk,1};
+            %             F = AllSpecData.(stimSpecField).F{kk,1};
+            %             T = round(AllSpecData.(stimSpecField).T{kk,1},1);
+            %         end
+            %     end
+            %     stimStartTimeIndex = find(T == round(finalOptoStimStartTimes(jj,1),1));
+            %     stimStartTimeIndex = stimStartTimeIndex(1);
+            %     stimDurationIndex = find(T == round(finalOptoStimEndTimes(jj,1),1));
+            %     stimDurationIndex = stimDurationIndex(end);
+            %     stimCortS_Vals_RH = stimCorticalS_Data_RH(:,stimStartTimeIndex:stimDurationIndex);
+            %     % stimCortZhold_RH = cat(3,stimCortZhold_RH,stimCortS_Vals_RH);
+            % end
+            % % cortical mean-subtract by first 3 seconds prior to stimulus
+            % meanOptoStimCortS_RH = mean(stimCortZhold_RH,3);
+            % baseOptoStimCortS_Vals_RH = mean(meanOptoStimCortS_RH(:,1:1.5*specSamplingRate),2);
+            % baseMatrixOptoStimCortS_Vals_RH = baseOptoStimCortS_Vals_RH.*ones(size(meanOptoStimCortS_RH));
+            % msOptoStimCortS_Vals_RH = (meanOptoStimCortS_RH - baseMatrixOptoStimCortS_Vals_RH);   
             
             T2 = -5:(1/specSamplingRate):15;
             %% save results
-            AnalysisResults.(animalID).OptoStim.P_NE.(solenoid).count = size(procOptoStimCortMUAData_LH,1);
+            AnalysisResults.(animalID).OptoStim.Stim.P_NE.(solenoid).count = size(procOptoStimCortMUAData_LH,1);
     
-            AnalysisResults.(animalID).OptoStim.P_ACh.(solenoid).CBV.CBV = AChmeanOptoStimCBVData;
-            AnalysisResults.(animalID).OptoStim.P_ACh.(solenoid).CBV.CBVStD = AChstdOptoStimCBVData;
-            AnalysisResults.(animalID).OptoStim.P_NE.(solenoid).CBV.CBV = NEmeanOptoStimCBVData;
-            AnalysisResults.(animalID).OptoStim.P_NE.(solenoid).CBV.CBVStD = NEstdOptoStimCBVData;
-            AnalysisResults.(animalID).OptoStim.P_ACh.(solenoid).GFP.GFP= AChmeanOptoStimGFPData;
-            AnalysisResults.(animalID).OptoStim.P_ACh.(solenoid).GFP.GFPStD = AChstdOptoStimGFPData;
-            AnalysisResults.(animalID).OptoStim.P_NE.(solenoid).GFP.GFP= NEmeanOptoStimGFPData;
-            AnalysisResults.(animalID).OptoStim.P_NE.(solenoid).GFP.GFPStD = NEstdOptoStimGFPData;
+            AnalysisResults.(animalID).OptoStim.Stim.P_ACh.(solenoid).CBV.CBV = AChmeanOptoStimCBVData;
+            AnalysisResults.(animalID).OptoStim.Stim.P_ACh.(solenoid).CBV.CBVStD = AChstdOptoStimCBVData;
+            AnalysisResults.(animalID).OptoStim.Stim.P_NE.(solenoid).CBV.CBV = NEmeanOptoStimCBVData;
+            AnalysisResults.(animalID).OptoStim.Stim.P_NE.(solenoid).CBV.CBVStD = NEstdOptoStimCBVData;
+            AnalysisResults.(animalID).OptoStim.Stim.P_ACh.(solenoid).GFP.GFP= AChmeanOptoStimGFPData;
+            AnalysisResults.(animalID).OptoStim.Stim.P_ACh.(solenoid).GFP.GFPStD = AChstdOptoStimGFPData;
+            AnalysisResults.(animalID).OptoStim.Stim.P_NE.(solenoid).GFP.GFP= NEmeanOptoStimGFPData;
+            AnalysisResults.(animalID).OptoStim.Stim.P_NE.(solenoid).GFP.GFPStD = NEstdOptoStimGFPData;
 
-            AnalysisResults.(animalID).OptoStim.P_ACh.(solenoid).CBV.CBVRaw = AChprocOptoStimCBVData;
-            AnalysisResults.(animalID).OptoStim.P_NE.(solenoid).CBV.CBVRaw = NEprocOptoStimCBVData;
-            AnalysisResults.(animalID).OptoStim.P_ACh.(solenoid).GFP.GFPRaw = AChprocOptoStimGFPData;
-            AnalysisResults.(animalID).OptoStim.P_NE.(solenoid).GFP.GFPRaw = NEprocOptoStimGFPData;
+            AnalysisResults.(animalID).OptoStim.Stim.P_ACh.(solenoid).CBV.CBVRaw = AChprocOptoStimCBVData;
+            AnalysisResults.(animalID).OptoStim.Stim.P_NE.(solenoid).CBV.CBVRaw = NEprocOptoStimCBVData;
+            AnalysisResults.(animalID).OptoStim.Stim.P_ACh.(solenoid).GFP.GFPRaw = AChprocOptoStimGFPData;
+            AnalysisResults.(animalID).OptoStim.Stim.P_NE.(solenoid).GFP.GFPRaw = NEprocOptoStimGFPData;
     
-            AnalysisResults.(animalID).OptoStim.cortical_LH.(solenoid).MUA.corticalData = meanOptoStimCortMUAData_LH;
-            AnalysisResults.(animalID).OptoStim.cortical_LH.(solenoid).MUA.corticalStD = stdOptoStimCortMUAData_LH;
-            AnalysisResults.(animalID).OptoStim.cortical_LH.(solenoid).Gam.corticalData = meanOptoStimCortGamData_LH;
-            AnalysisResults.(animalID).OptoStim.cortical_LH.(solenoid).Gam.corticalStD = stdOptoStimCortGamData_LH;
+            AnalysisResults.(animalID).OptoStim.Stim.cortical_LH.(solenoid).MUA.corticalData = meanOptoStimCortMUAData_LH;
+            AnalysisResults.(animalID).OptoStim.Stim.cortical_LH.(solenoid).MUA.corticalStD = stdOptoStimCortMUAData_LH;
+            AnalysisResults.(animalID).OptoStim.Stim.cortical_LH.(solenoid).Gam.corticalData = meanOptoStimCortGamData_LH;
+            AnalysisResults.(animalID).OptoStim.Stim.cortical_LH.(solenoid).Gam.corticalStD = stdOptoStimCortGamData_LH;
 
-            AnalysisResults.(animalID).OptoStim.cortical_RH.(solenoid).MUA.corticalData = meanOptoStimCortMUAData_RH;
-            AnalysisResults.(animalID).OptoStim.cortical_RH.(solenoid).MUA.corticalStD = stdOptoStimCortMUAData_RH;
-            AnalysisResults.(animalID).OptoStim.cortical_RH.(solenoid).Gam.corticalData = meanOptoStimCortGamData_RH;
-            AnalysisResults.(animalID).OptoStim.cortical_RH.(solenoid).Gam.corticalStD = stdOptoStimCortGamData_RH;
+            % AnalysisResults.(animalID).OptoStim.Stim.cortical_RH.(solenoid).MUA.corticalData = meanOptoStimCortMUAData_RH;
+            % AnalysisResults.(animalID).OptoStim.Stim.cortical_RH.(solenoid).MUA.corticalStD = stdOptoStimCortMUAData_RH;
+            % AnalysisResults.(animalID).OptoStim.Stim.cortical_RH.(solenoid).Gam.corticalData = meanOptoStimCortGamData_RH;
+            % AnalysisResults.(animalID).OptoStim.Stim.cortical_RH.(solenoid).Gam.corticalStD = stdOptoStimCortGamData_RH;
 
-            AnalysisResults.(animalID).OptoStim.Pupil.(solenoid).Diameter.DiameterData = meanOptoStimPupilData;
-            AnalysisResults.(animalID).OptoStim.Pupil.(solenoid).Diameter.DiameterStD = stdOptoStimPupilData;
-            AnalysisResults.(animalID).OptoStim.Pupil.(solenoid).Diameter.DiameterRaw = procOptoStimPupilData;
+            AnalysisResults.(animalID).OptoStim.Stim.Pupil.(solenoid).Diameter.DiameterData = meanOptoStimPupilData;
+            AnalysisResults.(animalID).OptoStim.Stim.Pupil.(solenoid).Diameter.DiameterStD = stdOptoStimPupilData;
+            AnalysisResults.(animalID).OptoStim.Stim.Pupil.(solenoid).Diameter.DiameterRaw = procOptoStimPupilData;
 
-            AnalysisResults.(animalID).OptoStim.cortical_LH.(solenoid).timeVector = timeVector;
-            AnalysisResults.(animalID).OptoStim.cortical_LH.(solenoid).ECoG.corticalS_LH = msOptoStimCortS_Vals_LH;
-            AnalysisResults.(animalID).OptoStim.cortical_RH.(solenoid).ECoG.corticalS_RH = msOptoStimCortS_Vals_RH;
-            AnalysisResults.(animalID).OptoStim.cortical_LH.(solenoid).ECoG.T = T2;
-            AnalysisResults.(animalID).OptoStim.cortical_LH.(solenoid).ECoG.F = F;
+            AnalysisResults.(animalID).OptoStim.Stim.cortical_LH.(solenoid).timeVector = timeVector;
+            AnalysisResults.(animalID).OptoStim.Stim.cortical_LH.(solenoid).ECoG.corticalS_LH = msOptoStimCortS_Vals_LH;
+            % AnalysisResults.(animalID).OptoStim.Stim.cortical_RH.(solenoid).ECoG.corticalS_RH = msOptoStimCortS_Vals_RH;
+            AnalysisResults.(animalID).OptoStim.Stim.cortical_LH.(solenoid).ECoG.T = T2;
+            AnalysisResults.(animalID).OptoStim.Stim.cortical_LH.(solenoid).ECoG.F = F;
         end
     end
  %% save data

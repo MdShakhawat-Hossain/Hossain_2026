@@ -34,7 +34,6 @@ for aa = 1:size(rawDataFileIDs,1)
         RawData.data.stimulations_long(startSample:endSample) = 0;
     end
     %% 
-
     labviewSyncSignal = detrend(resample(RawData.data.forceSensor_long,dsFs,analogSamplingRate),'constant');
     labviewSyncSignal = labviewSyncSignal(dsFs*trialDuration/4:dsFs*trialDuration/2);
     fiberSyncSignal = detrend(resample(FiberData.pressureSensor,dsFs,tdtSamplingRate),'constant');
@@ -44,7 +43,7 @@ for aa = 1:size(rawDataFileIDs,1)
     
     
     % dsFs xcorr
-    maxLag = 10*dsFs;
+    maxLag = 20*dsFs;
     [r,lags] = xcorr(labviewSyncSignal,fiberSyncSignal,maxLag);
     [~,index] = max(r(1:(length(r) - 1)/2) - dsFs/10);
     offset = lags(index);
@@ -182,17 +181,17 @@ for aa = 1:size(rawDataFileIDs,1)
     RawData.notes.trimTime = trimTime;
     RawData.notes.trialDuration_sec = trialDuration - 2*trimTime;
     %% check shift
-    %{
-    fiberSyncSignal_2 = resample(detrend(RawData.data.pressureSensor,'constant'),dsFs,tdtSamplingRate);
-    labviewSyncSignal_2 = resample(detrend(RawData.data.forceSensor,'constant'),dsFs,analogSamplingRate);
-    checkShift = figure;
-    p1  =  plot((1:length(fiberSyncSignal_2))/dsFs,fiberSyncSignal_2 ,'b');
-    hold on;
-    p2 = plot((1:length(labviewSyncSignal_2))/dsFs,labviewSyncSignal_2 ,'r');
-    legend([p1,p2],'TDT','LabVIEW')
-    title([rawDataFileID ' cross ' fiberDataFileID])
-    axis tight
-    %}
+   
+    % fiberSyncSignal_2 = resample(detrend(RawData.data.pressureSensor,'constant'),dsFs,tdtSamplingRate);
+    % labviewSyncSignal_2 = resample(detrend(RawData.data.forceSensor,'constant'),dsFs,analogSamplingRate);
+    % checkShift = figure;
+    % p1  =  plot((1:length(fiberSyncSignal_2))/dsFs,fiberSyncSignal_2 ,'b');
+    % hold on;
+    % p2 = plot((1:length(labviewSyncSignal_2))/dsFs,labviewSyncSignal_2 ,'r');
+    % legend([p1,p2],'TDT','LabVIEW')
+    % title([rawDataFileID ' cross ' fiberDataFileID])
+    % axis tight
+    
     %% save files
     RawData.notes.TDT = FiberData.params;
     save(rawDataFileID,'RawData','-v7.3')

@@ -177,24 +177,27 @@ SleepDummy = 1:5:ProcData.notes.trialDuration_sec;
 % GammaArousalLabels = 1.30*max(indecesMax)*GammaArousalLabels;
 %% Figure
 figHandle = figure;
-% force sensor and EMG
-ax1 = subplot(9,1,8:9);
-% fileID2 = strrep(fileID,'_',' ');
-p1 = plot((1:length(filtForceSensor))/(resample_rate*60),filtForceSensor,'color',colors('north texas green'),'LineWidth',1);
-% title([animalID ' FP behavioral characterization and sleep scoring ' fileID2])
-ylabel('Force Sensor (V)')
-xlim([0,ProcData.notes.trialDuration_sec])
-% yyaxis right
-% p2 = plot((1:length(filtForceSensor))/(resample_rate*60),filtForceSensor,'color','k','LineWidth',1);
-% ylabel('Force')
-xlim([0,ProcData.notes.trialDuration_sec/60])
-legend('Movement')
-% legend([p1,p2],'Force Sensor','EMG Power')
-set(gca,'TickLength',[0,0])
-set(gca,'Xticklabel',[])
-set(gca,'box','off')
-% axis tight
-% Whisker angle
+
+
+%% force sensor and EMG
+% ax1 = subplot(9,1,8:9);
+% % fileID2 = strrep(fileID,'_',' ');
+% p1 = plot((1:length(filtForceSensor))/(resample_rate*60),filtForceSensor,'color',colors('north texas green'),'LineWidth',1);
+% % title([animalID ' FP behavioral characterization and sleep scoring ' fileID2])
+% ylabel('Force Sensor (V)')
+% xlim([0,ProcData.notes.trialDuration_sec])
+% % yyaxis right
+% % p2 = plot((1:length(filtForceSensor))/(resample_rate*60),filtForceSensor,'color','k','LineWidth',1);
+% % ylabel('Force')
+% xlim([0,ProcData.notes.trialDuration_sec/60])
+% legend('Movement')
+% % legend([p1,p2],'Force Sensor','EMG Power')
+% set(gca,'TickLength',[0,0])
+% set(gca,'Xticklabel',[])
+% set(gca,'box','off')
+% % axis tight
+
+%% Whisker angle
 ax2 = subplot(9,1,6:7);
 p1 = plot((1:length(filteredWhiskerAngle))/(resample_rate*60),filteredWhiskerAngle,'color',colors('dark pink'),'LineWidth',1);
 hold on
@@ -210,18 +213,22 @@ legend('Whisker Angle')
 % set(gca,'Xticklabel',[])
 set(gca,'box','off')
 axis tight
-%% pupil and behavioral indeces
-ax3 = subplot(9,1,4:5);
-s3 = scatter(LPadSol/60,LPad_Yvals,'v','MarkerEdgeColor','k','MarkerFaceColor','c'); hold on;
-s4 = scatter(RPadSol/60,RPad_Yvals,'v','MarkerEdgeColor','k','MarkerFaceColor','m');
-s5 = scatter(AudSol/60,Aud_Yvals,'v','MarkerEdgeColor','k','MarkerFaceColor','g');
-p5 = plot((1:length(filteredpupildiameter))/(resample_rate*60),filteredpupildiameter,'color',colors('dark candy apple red'),'LineWidth',1);
-ylim([-3 5])
-ylabel('Diameter (Z)')
-xline(OptoStim/60,'k');
-xline((OptoStim+5)/60,'b');
-legend([p5,s3,s4,s5],'Pupil Diameter','LSol','RSol','AudSol')
 
+%}
+%% pupil and behavioral indeces
+ax3 = subplot(9,1,1:4);
+% s3 = scatter(LPadSol/60,LPad_Yvals,'v','MarkerEdgeColor','k','MarkerFaceColor','c'); hold on;
+% s4 = scatter(RPadSol/60,RPad_Yvals,'v','MarkerEdgeColor','k','MarkerFaceColor','m');
+% s5 = scatter(AudSol/60,Aud_Yvals,'v','MarkerEdgeColor','k','MarkerFaceColor','g');
+% s6 = scatter(OptoStim/60,OptoStim_Yvals,'v','MarkerEdgeColor','k','MarkerFaceColor','b');
+
+p5 = plot((1:length(filteredpupildiameter))/(resample_rate*60),filteredpupildiameter,'color',colors('dark candy apple red'),'LineWidth',1);
+% ylim([-3 5])
+ylabel('Diameter (Z)')
+% xline(OptoStim/60,'k');
+% xline((OptoStim+5)/60,'b');
+% legend([p5,s3,s4,s5,s6],'Pupil Diameter','LSol','RSol','AudSol','OptoStim')
+ylim([-5 5])
 xlim([0,ProcData.notes.trialDuration_sec/60])
 % set(gca,'TickLength',[0,0])
 % set(gca,'Xticklabel',[])
@@ -230,15 +237,15 @@ axis tight
 
 
 %% Sleep Score data
-ax4 = subplot(9,1,2);
-s1 = scatter(SleepDummy'/60,AwakeStage,'s','MarkerFaceColor','k','MarkerEdgeColor','k');
-hold on
-s2 = scatter(SleepDummy'/60,NREMStage,'s','MarkerFaceColor',[0.3010 0.7450 0.9330],'MarkerEdgeColor',[0.3010 0.7450 0.9330]);
-s3 = scatter(SleepDummy'/60,REMStage,'s','MarkerFaceColor','r','MarkerEdgeColor','r');
-legend([s1,s2,s3],'Awake','NREM','REM')
-set(gca,'Xticklabel',[])
-set(gca,'Yticklabel',[])
-xlim([0,(ProcData.notes.trialDuration_sec/60)])
+% ax4 = subplot(9,1,2);
+% s1 = scatter(SleepDummy'/60,AwakeStage,'s','MarkerFaceColor','k','MarkerEdgeColor','k');
+% hold on
+% s2 = scatter(SleepDummy'/60,NREMStage,'s','MarkerFaceColor',[0.3010 0.7450 0.9330],'MarkerEdgeColor',[0.3010 0.7450 0.9330]);
+% s3 = scatter(SleepDummy'/60,REMStage,'s','MarkerFaceColor','r','MarkerEdgeColor','r');
+% legend([s1,s2,s3],'Awake','NREM','REM')
+% set(gca,'Xticklabel',[])
+% set(gca,'Yticklabel',[])
+% xlim([0,(ProcData.notes.trialDuration_sec/60)])
 
 % % GRABNE and GRAB ACh
 % ax5 = subplot(6,1,5);
@@ -305,8 +312,8 @@ xlim([0,(ProcData.notes.trialDuration_sec/60)])
 % set(gca,'Yticklabel',[])
 
 
-% Axes properties
-linkaxes([ax1,ax2,ax3,ax4],'x') %,ax8 ,ax7
+%% Axes properties
+linkaxes([ax2,ax3],'x') %,ax8 ,ax7
 
 % ax1Pos = get(ax1,'position');
 % ax2Pos = get(ax2,'position');
@@ -378,4 +385,4 @@ linkaxes([ax1,ax2,ax3,ax4],'x') %,ax8 ,ax7
 % end
 
 % end
-xlim([40 52])
+xlim([42 52])

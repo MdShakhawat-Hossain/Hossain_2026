@@ -6,9 +6,15 @@ function [decData,decFileIDs,decDurations,decEventTimes] = RemoveInvalidData_IOS
 %
 % Purpose: Remove resting events from the various fields that aren't in the manual selection
 %________________________________________________________________________________________________________________________
-
+% Detect format
+% if isstruct(ManualDecisions) && isfield(ManualDecisions,'fileIDs') && isfield(ManualDecisions,'startTimes') && isfield(ManualDecisions,'endTimes')
+%     ManualDecisions = ManualDecisions;                                % already legacy format
+% else
+%     ManualDecisions = BuildManualDecisions_FromManualTimes(ManualDecisions); % convert from ManualTimes
+% end
+%%
 trialDuration_sec = 3120; % sec 3120
-offset = 90; % sec 0.5 5
+offset = 10; % sec 0.5 5
 x = 1;
 for a = 1:size(data,1)
     fileID = fileIDs{a,1};
@@ -17,7 +23,8 @@ for a = 1:size(data,1)
     manualStartTime = [];
     manualEndTime = [];
     for b = 1:length(ManualDecisions.fileIDs)
-        [~,~,manualFileID] = GetFileInfo_IOS(ManualDecisions.fileIDs{b,1});
+        % [~,~,manualFileID] = GetFileInfo_IOS(ManualDecisions.fileIDs{b,1});
+        manualFileID = ManualDecisions.fileIDs{b,1};
         if strcmp(fileID,manualFileID) == true
             manualStartTime = ManualDecisions.startTimes{b,1};
             manualEndTime = ManualDecisions.endTimes{b,1};

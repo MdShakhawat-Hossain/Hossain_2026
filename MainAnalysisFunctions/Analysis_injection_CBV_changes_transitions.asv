@@ -1,0 +1,153 @@
+clear; clc; close all;
+
+%% Settings
+conds = {'saline','atipamezole','trazodone'};
+subjects = {'NEACh009','NEACh010','NEACh011'};
+transitions = {'AWAKEtoNREM','NREMtoAWAKE'};
+fs = 30;           % sampling frequency
+nConds = numel(conds);
+nSubj = numel(subjects);
+nTrans = numel(transitions);
+
+% Colors (high contrast)
+colors = [0 0 0; 0 114 178; 213 94 0]/255;
+
+%% Preallocate
+CBV_diff = zeros(nSubj,nTrans,nConds);  % subject × transition × condition
+
+%% Loop over conditions, subjects, transitions
+for c = 1:nConds
+    fname = ['AnalysisResults_' conds{c} '.mat'];
+    load(fname,'AnalysisResults');
+
+    for s = 1:nSubj
+        subjName = subjects{s};
+        for t_idx = 1:nTrans
+            tr = transitions{t_idx};
+
+            % Load NE and ACh CBV
+            NE_CBV  = AnalysisResults.(subjName).Transitions.(tr).NE_CBV(:);
+            ACh_CBV = AnalysisResults.(subjName).Transitions.(tr).ACh_CBV(:);
+
+            % Average CBV
+            CBV = (NE_CBV + ACh_CBV)/2;
+
+            % --- Calculate difference between 15-25s and 35-45s ---
+            idx1 = round(15*fs):round(25*fs);
+            idx2 = round(35*fs):round(45*fs);
+
+            mean1 = mean(CBV(idx1));
+            mean2 = mean(CBV(idx2));
+
+            CBV_diff(s,t_idx,c) = mean2 - mean1;  % difference
+        end
+    end
+end
+
+%% === Bar + scatter plot grouped by drugs for each transition ===
+figure('Color','w','Position',[200 200 900 500]); hold on;
+
+nTrans = size(CBV_diff,2);
+nConds = size(CBV_diff,3);
+
+means = squeeze(mean(CBV_diff,1))';  % transitions × conditions
+errs  = squeeze(std(CBV_diff,[],1)/sqrt(nSubj))';
+
+% Bar width
+barWidth = 0.2;
+
+for t = 1:nTrans
+    for c = 1:nConds
+        x = t - barWidth + (c-1)*barWidth;  % position for each drug
+        h = bar(x, means(t,c), barWidth, 'FaceColor', colors(c,:), 'EdgeColor','k');
+        % Error bar
+        errorbar(x, means(t,c), errs(t,c), 'k','LineStyle','none','LineWidth',1);
+        
+        % Scatter overlay
+        jitter = 0.05;
+        for s = 1:nSubj
+            y = CBV_diff(s,t,c);
+            scatter(x + (rand-0.5)*2*jitter, y, 50, ...
+                'MarkerFaceColor', colors(c,:), 'MarkerEdgeColor',[0 0 0], ...
+                'MarkerFaceAlpha',0.8,'LineWidth',0.6);
+        end
+    end
+end
+
+set(gca,'XTick',1:nTrans,'XTickLabel',transitions,'XTickLabelRotation',20);
+ylabel('\Delta CBV (35–45s minus 15–25s)');
+legend(conds,'Location','Best');
+title('CBV Differences Across Drugs for Each Transition');
+axis square; box on;
+
+
+%% === Mean CBV traces with 95% CI ===
+figure('Color','w','Position',[200 200 1000 600]); hold on;
+
+for c = 1:nConds
+    allCBV = [];
+    for s = 1:nSubj
+        % Load CBV for all transitions (AWAKEtoNREM & NREMtoAWAKE)
+        CBVmat = [];
+        for t_idx = 1:nTrans
+            tr = transitions{t_idx};
+            NE_CBV  = AnalysisResults.(subjects{s}).Transitions.(tr).NE_CBV(:);
+            ACh_CBV = AnalysisResults.(subjects{s}).Transitions.(tr).ACh_CBV(:);
+            CBVmat = [CBVmat, (NE_CBV + ACh_CBV)/2];
+        end
+        allCBV(:,:,s) = CBVmat;  % time × transitions × subject
+    end
+
+    meanCBV = mean(allCBV,3);  % mean across subjects
+    ci95    = 1.96*std(allCBV,0,3)/sqrt(nSubj);
+
+    tVec = (1:size(meanCBV,1))/fs;
+
+    for t_idx = 1:nTrans
+        % 95% CI patch
+        x_patch = [tVec; flipud(tVec)];
+        y_patch = [meanCBV(:,t_idx)+ci95(:,t_idx); flipud(meanCBV(:,t_idx)-ci95(:,t_idx))];
+        patch(x_patch(:), y_patch(:), colors(c,:), 'FaceAlpha',0.25, 'EdgeColor','none');
+
+        % Mean trace line
+        plot(tVec, meanCBV(:,t_idx), 'Color', colors(c,:), 'LineWidth',2);
+    end
+end
+
+xlabel('Time (s)'); ylabel('CBV (\DeltaF/F)');
+title('Mean CBV Traces with 95% CI');
+legend(conds,'Location','Best');
+axis square; box on;
+xlim([0 60]);  % full window or restrict as needed
+
+
+%% === GLME stats ===
+% Prepare table for GLME
+T = table();
+T.Subject = repmat(subjects', nTrans*nConds,1);
+T.Transition = repmat(transitions', nSubj*nConds,1);
+T.Transition = repmat(T.Transition, nSubj,1);
+T.Condition = repmat(conds', nSubj*nTrans,1);
+
+% CBV difference as response
+cbvVec = reshape(CBV_diff, nSubj*nTrans*nConds,1);
+T.CBVDiff = cbvVec;
+
+% Convert categorical variables
+T.Condition = categorical(T.Condition, conds);
+T.Transition = categorical(T.Transition, transitions);
+T.Subject = categorical(T.Subject);
+
+% Fit GLME
+glme = fitglme(T,'CBVDiff ~ Condition + Transition + (1|Subject)','Distribution','Normal','Link','identity');
+
+% Save GLME output as figure
+coefStr = evalc('disp(glme)');
+fig = figure('Color','w','Name','CBV GLME','Units','normalized','OuterPosition',[0 0 1 1]);
+annotation('textbox',[0 0.95 1 0.05],'String','GLME: CBV differences across drugs and transitions',...
+    'FontWeight','bold','HorizontalAlignment','center','Color','k','BackgroundColor',[0.9 0.9 0.9],'EdgeColor','none');
+annotation('textbox',[0.05 0.05 0.9 0.85],'String',coefStr,'Interpreter','none','FontName','Consolas','FontSize',10,...
+    'HorizontalAlignment','left','VerticalAlignment','top');
+savefig(fig,'CBV_Difference_GLME');
+print('-painters','-dpdf','-fillpage','CBV_Difference_GLME');
+close(fig);

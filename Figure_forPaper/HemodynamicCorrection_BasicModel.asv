@@ -1,0 +1,713 @@
+%% ============================================================
+%  STANDALONE HEMODYNAMIC CORRECTION
+%  Original Hossain slow/fast method
+%
+%  Output figure:
+%       2 x 1 subplot
+%
+%       Top:
+%           CBV vs GFP before correction using yyaxis
+%
+%       Bottom:
+%           CBV vs GFP before and after hemodynamic correction using yyaxis
+%
+%  IMPORTANT:
+%       This code starts from raw FiberData.
+%       It performs your original low-pass, exponential/drift correction,
+%       then applies the slow/fast CBV-based hemodynamic correction.
+%
+%  You can select a shorter time chunk near the beginning.
+%% ============================================================
+
+close all; clc
+
+%% ============================================================
+%  SAVE OPTIONS
+%% ============================================================
+
+savePNG = false;
+savePDF = true;
+saveFIG = false;
+
+saveDir = fullfile(pwd,'PaperFigures');
+if ~exist(saveDir,'dir')
+    mkdir(saveDir);
+end
+
+%% ============================================================
+%  CHOOSE DATA CHUNK TO ANALYZE AND PLOT
+%% ============================================================
+
+% Set useChunk = true to analyze only a selected time window.
+% Time is in minutes after TrimSample.
+%
+% Example:
+%       chunkStartMin = 10;
+%       chunkEndMin   = 20;
+%
+% Set useChunk = false to use the full recording after TrimSample.
+
+useChunk = true;
+
+% chunkStartMin = 1;
+% chunkEndMin   = 60;
+chunkStartMin = 14.5;
+chunkEndMin   = 44.5;
+%% ============================================================
+%  COLORS
+%% ============================================================
+
+clr.GFP_final = [180,0,220]/255;%[0,30,0]/255;
+clr.CBV_final = [255,0,60]/255;
+
+clr.GFP_raw   = [40,220,40]/255;
+clr.GFP_drift = [40,220,40]/255; 
+clr.GFP_F0    = [0,0,0]/255;
+
+clr.CBV_raw   = [180,40,140]/255;
+clr.CBV_drift = clr.CBV_final;
+clr.CBV_F0    = [0,0,0]/255;
+
+clr.fitLine   = [1,1,1];
+
+%% ============================================================
+%  FONT / STYLE
+%% ============================================================
+
+fontName      = 'Arial';
+fontSizeAx    = 14;
+fontSizeLab   = 14;
+fontSizeTitle = 14;
+fontSizeLeg   = 15;
+lwMain        = 1.5;
+lwFit         = 2;
+
+%% ============================================================
+%  LOAD RAW DATA AND DEFINE VARIABLES
+%% ============================================================
+
+Fs = FiberData.params.DataFs;
+
+TrimTime = 15;              % seconds
+TrimSample = TrimTime * Fs; % trim samples from start
+
+% Your channel convention
+% Raw_LH(:,2) = GFP
+% Raw_LH(:,3) = CBV
+GFPData_raw = FiberData.RawData.Raw_LH(TrimSample:end,2);
+CBVData_raw = FiberData.RawData.Raw_LH(TrimSample:end,3);
+
+ForceData = FiberData.pressureSensor(TrimSample:end);
+
+GFPData_raw = GFPData_raw(:);
+CBVData_raw = CBVData_raw(:);
+ForceData   = ForceData(:);
+
+N0 = min([numel(GFPData_raw), numel(CBVData_raw), numel(ForceData)]);
+
+GFPData_raw = GFPData_raw(1:N0);
+CBVData_raw = CBVData_raw(1:N0);
+ForceData   = ForceData(1:N0);
+
+FullTimeMin = (0:N0-1)' ./ (Fs*60);
+
+%% ============================================================
+%  APPLY OPTIONAL CHUNK SELECTION
+%% ============================================================
+
+if useChunk
+    chunkMask = FullTimeMin >= chunkStartMin & FullTimeMin <= chunkEndMin;
+
+    if ~any(chunkMask)
+        error('Selected chunk %.2f to %.2f min contains no samples.', ...
+            chunkStartMin, chunkEndMin);
+    end
+
+    GFPData_raw = GFPData_raw(chunkMask);
+    CBVData_raw = CBVData_raw(chunkMask);
+    ForceData   = ForceData(chunkMask);
+
+    FigTime = FullTimeMin(chunkMask);
+
+    % Reset x-axis to chunk-relative time if desired.
+    % Comment this line if you want absolute time after TrimSample.
+    FigTime = FigTime - FigTime(1);
+
+    figTitleSuffix = sprintf('%.1f-%.1f min chunk', chunkStartMin, chunkEndMin);
+else
+    FigTime = FullTimeMin;
+    figTitleSuffix = 'full recording';
+end
+
+N = numel(GFPData_raw);
+
+%% ============================================================
+%  LOW-PASS RAW GFP AND CBV
+%% ============================================================
+
+Fc_pre = 1;  % Hz
+ord_pre = 3;
+
+[z,p,k] = butter(ord_pre, Fc_pre/(0.5*Fs), 'low');
+[sos_Low, g_Low] = zp2sos(z,p,k);
+
+RawGFPData = filtfilt(sos_Low, g_Low, GFPData_raw);
+RawCBVData = filtfilt(sos_Low, g_Low, CBVData_raw);
+
+%% ============================================================
+%  REMOVE EXPONENTIAL / SLOW DRIFT
+%% ============================================================
+
+decay_Freq = FiberData.params.decay_Freq;
+
+[z,p,k] = butter(3, decay_Freq/(0.5*Fs), 'low');
+[sos_decay, g_decay] = zp2sos(z,p,k);
+
+LowPassGFPFitData = filtfilt(sos_decay, g_decay, RawGFPData);
+LowPassCBVFitData = filtfilt(sos_decay, g_decay, RawCBVData);
+
+DeltaFGFP = RawGFPData - LowPassGFPFitData;
+DeltaFCBV = RawCBVData - LowPassCBVFitData;
+
+expCorrected_GFP_percentage = 100 * (DeltaFGFP ./ LowPassGFPFitData);
+expCorrected_CBV_percentage = 100 * (DeltaFCBV ./ LowPassCBVFitData);
+
+GFPData_C = expCorrected_GFP_percentage(:);
+CBVData_C = expCorrected_CBV_percentage(:);
+
+%% ============================================================
+%  FORCE / MOVEMENT MASK
+%% ============================================================
+
+forceThreshold = FiberData.params.ArtifactMask.forceThreshold;
+
+if isfield(FiberData.params,'forceMask') && isfield(FiberData.params.forceMask,'padSec')
+    padSec = FiberData.params.forceMask.padSec;
+else
+    padSec = 2;
+end
+
+padN = round(padSec * Fs);
+
+moveMask = conv(double(ForceData > forceThreshold), ones(padN,1), 'same') > 0;
+
+% Original method weights
+w = ones(size(GFPData_C));
+w(moveMask) = 0.25;
+
+%% ============================================================
+%  ORIGINAL HOSSAIN SLOW / FAST HEMODYNAMIC CORRECTION
+%% ============================================================
+
+% ---------- SLOW / FAST SPLIT ----------
+slowWinSec = 5;
+win = round(slowWinSec * Fs);
+
+if mod(win,2) == 0
+    win = win + 1;
+end
+
+CBV_slow = movmedian(CBVData_C, win, 'omitnan');
+GFP_slow = movmedian(GFPData_C, win, 'omitnan');
+
+CBV_fast = CBVData_C - CBV_slow;
+GFP_fast = GFPData_C - GFP_slow;
+
+% ---------- SLOW FIT MASK ----------
+m = isfinite(CBV_slow) & isfinite(GFP_slow) & isfinite(w);
+
+x = CBV_slow(m);
+y = GFP_slow(m);
+w_fit = w(m);
+
+lo = prctile(x,2);
+hi = prctile(x,98);
+
+keep = x >= lo & x <= hi;
+
+x = x(keep);
+y = y(keep);
+w_fit = w_fit(keep);
+
+% ---------- PENALIZED SLOW FIT ----------
+X = [x ones(size(x))];
+
+beta = (X' * (w_fit .* X)) \ (X' * (w_fit .* y));
+
+kAsym = 4;
+nIter = 12;
+
+for i = 1:nIter
+    yhat = X * beta;
+    r = y - yhat;
+
+    wAsym = ones(size(r));
+    wAsym(r < 0) = kAsym;
+
+    wTot = w_fit .* wAsym;
+
+    beta = (X' * (wTot .* X)) \ (X' * (wTot .* y));
+end
+
+p_slow = [beta(1) beta(2)];
+
+GFP_slow_fit = polyval(p_slow, CBV_slow);
+
+% ---------- FAST FIT ----------
+m2 = isfinite(CBV_fast) & isfinite(GFP_fast);
+
+p_fast = polyfit(CBV_fast(m2), GFP_fast(m2), 1);
+
+GFP_fast_fit = polyval(p_fast, CBV_fast);
+
+% ---------- FINAL CORRECTION ----------
+% This is your original slow + fast subtraction method.
+GFP_corrected = GFPData_C - GFP_slow_fit - GFP_fast_fit;
+
+% Optional recentering for display
+% Comment this out if you want the raw residual without recentering.
+GFP_corrected = GFP_corrected - nanmedian(GFP_corrected);
+
+%% ============================================================
+%  STORE OUTPUTS
+%% ============================================================
+
+HemoCorrection.method = 'Original Hossain slow-fast method';
+
+HemoCorrection.Fs = Fs;
+HemoCorrection.TrimTime = TrimTime;
+HemoCorrection.TrimSample = TrimSample;
+HemoCorrection.useChunk = useChunk;
+HemoCorrection.chunkStartMin = chunkStartMin;
+HemoCorrection.chunkEndMin = chunkEndMin;
+
+HemoCorrection.FigTime = FigTime;
+
+HemoCorrection.GFP_raw = GFPData_raw;
+HemoCorrection.CBV_raw = CBVData_raw;
+
+HemoCorrection.GFP_driftCorrected_percent = GFPData_C;
+HemoCorrection.CBV_driftCorrected_percent = CBVData_C;
+
+HemoCorrection.CBV_slow = CBV_slow;
+HemoCorrection.GFP_slow = GFP_slow;
+HemoCorrection.CBV_fast = CBV_fast;
+HemoCorrection.GFP_fast = GFP_fast;
+
+HemoCorrection.p_slow = p_slow;
+HemoCorrection.p_fast = p_fast;
+HemoCorrection.GFP_slow_fit = GFP_slow_fit;
+HemoCorrection.GFP_fast_fit = GFP_fast_fit;
+
+HemoCorrection.GFP_corrected = GFP_corrected;
+
+HemoCorrection.moveMask = moveMask;
+HemoCorrection.weights = w;
+
+%% ============================================================
+%  PLOT: BEFORE AND AFTER CORRECTION, 2 x 1 SUBPLOT
+%% ============================================================
+
+fig = figure('Name','Original slow-fast hemodynamic correction', ...
+             'Color','w');
+
+%% ---------- TOP: CBV AND GFP BEFORE CORRECTION ----------
+subplot(2,1,1)
+hold on
+
+yyaxis left
+plot(FigTime, CBVData_C, '-', ...
+    'Color', clr.CBV_final, ...
+    'LineWidth', lwMain);
+
+ylabel('CBV F/F0(%)')
+
+yyaxis right
+plot(FigTime, GFPData_C, '-', ...
+    'Color', clr.GFP_drift, ...
+    'LineWidth', lwMain);
+yticks(floor(-rightMax):2:ceil(rightMax))
+ylabel('GFP F/F0(%)')
+ax = gca;
+alignYYAxisZero(ax, CBVData_C, GFPData_C, 0.08);
+xlim([FigTime(1) FigTime(end)])
+xlabel('Time (min)')
+% title(['Before hemodynamic correction: CBV and GFP, ' figTitleSuffix])
+
+lgd = legend('CBV','Photobleaching-corrected GFP','Location','best'); legend('boxoff')
+styleLegend(lgd,fontName,fontSizeLeg);
+
+formatYYAxes(gca,fontName,fontSizeAx,fontSizeLab,fontSizeTitle,clr.CBV_final,clr.GFP_drift);
+
+%% ---------- BOTTOM: CBV, GFP BEFORE, GFP AFTER ----------
+subplot(2,1,2)
+hold on
+
+yyaxis left
+plot(FigTime, CBVData_C, '-', ...
+    'Color', clr.CBV_final, ...
+    'LineWidth', lwMain);
+
+ylabel('CBV F/F0(%)')
+
+yyaxis right
+plot(FigTime, GFPData_C, '-', ...
+    'Color', clr.GFP_raw, ...
+    'LineWidth', lwMain);
+
+plot(FigTime, GFP_corrected, '-', ...
+    'Color', clr.GFP_final, ...
+    'LineWidth', lwMain);
+yticks(floor(-rightMax):2:ceil(rightMax))
+ylabel('GFP F/F0(%)')
+ax = gca;
+alignYYAxisZero(ax, CBVData_C, GFPData_C, 0.08);
+xlim([FigTime(1) FigTime(end)])
+xlabel('Time (min)')
+% title('After correction: GFP before and hemodynamic-corrected GFP')
+
+lgd = legend('CBV','Photobleaching-corrected GFP','Hymodynamic-corrected GFP','Location','best');legend('boxoff');
+styleLegend(lgd,fontName,fontSizeLeg);
+
+formatYYAxes(gca,fontName,fontSizeAx,fontSizeLab,fontSizeTitle,clr.CBV_final,clr.GFP_final);
+
+saveCurrentFigure(fig,saveDir,'OriginalSlowFast_HemoCorrection_2x1_before_after',savePNG,savePDF,saveFIG);
+%% ============================================================
+%  PLOT: BEFORE AND AFTER CORRECTION
+%  4 x 1 layout, each panel spans 2 rows
+%  LPF DISPLAY VERSION
+%  yyaxis zero lines are aligned by symmetric y-limits.
+%% ============================================================
+
+LPF_display_Hz = 0.1;   % display-only LPF. Try 0.1, 0.2, or 0.5 Hz.
+
+[bDisp,aDisp] = butter(2, LPF_display_Hz/(Fs/2), 'low');
+
+CBV_plot = filtfilt(bDisp,aDisp,CBVData_C);
+GFP_before_plot = filtfilt(bDisp,aDisp,GFPData_C);
+GFP_after_plot  = filtfilt(bDisp,aDisp,GFP_corrected);
+
+fig = figure('Name','Original slow-fast hemodynamic correction LPF', ...
+             'Color','w');
+
+%% ---------- TOP PANEL: CBV AND GFP BEFORE CORRECTION ----------
+subplot(5,1,1:2)
+hold on
+
+yyaxis left
+plot(FigTime, CBV_plot, '-', ...
+    'Color', clr.CBV_final, ...
+    'LineWidth', lwMain);
+yticks(-2:1:2)
+ylabel('CBV F/F0 (%)')
+
+yyaxis right
+plot(FigTime, GFP_before_plot, '-', ...
+    'Color', clr.GFP_drift, ...
+    'LineWidth', lwMain);
+yticks(floor(-rightMax):2:ceil(rightMax))
+ylabel('GFP F/F0 (%)')
+% ---------- align yyaxis zero lines ----------
+leftMax = max(abs(CBV_plot),[],'omitnan');
+rightMax = max(abs(GFP_before_plot),[],'omitnan');
+
+if ~isfinite(leftMax) || leftMax == 0
+    leftMax = 1;
+end
+
+if ~isfinite(rightMax) || rightMax == 0
+    rightMax = 1;
+end
+
+padFrac = 0.08;
+leftMax = leftMax * (1 + padFrac);
+rightMax = rightMax * (1 + padFrac);
+
+yyaxis left
+ylim([-leftMax leftMax])
+
+yyaxis right
+ylim([-6 6])
+yticks(floor(-rightMax):2:ceil(rightMax))
+xlim([FigTime(1) FigTime(end)])
+xlabel('Time (min)')
+
+lgd = legend('CBV','Photobleaching-corrected GFP','Location','best');
+legend('boxoff')
+styleLegend(lgd,fontName,fontSizeLeg);
+
+formatYYAxes(gca,fontName,fontSizeAx,fontSizeLab,fontSizeTitle,clr.CBV_final,clr.GFP_drift);
+
+% Re-apply y-limits after formatting
+yyaxis left
+ylim([-leftMax leftMax])
+
+% yyaxis right
+% ylim([-rightMax rightMax])
+
+
+%% ---------- BOTTOM PANEL: CBV, GFP BEFORE, GFP AFTER ----------
+subplot(5,1,4:5)
+hold on
+
+yyaxis left
+plot(FigTime, CBV_plot, '-', ...
+    'Color', clr.CBV_final, ...
+    'LineWidth', lwMain);
+yticks(-2:1:2)
+ylabel('CBV F/F0 (%)')
+
+yyaxis right
+plot(FigTime, GFP_before_plot, '-', ...
+    'Color', clr.GFP_raw, ...
+    'LineWidth', lwMain);
+
+plot(FigTime, GFP_after_plot, '-', ...
+    'Color', clr.GFP_final, ...
+    'LineWidth', lwMain);
+
+ylabel('GFP F/F0 (%)')
+ylim([-6 6])
+yticks(floor(-rightMax):2:ceil(rightMax))
+% ---------- align yyaxis zero lines ----------
+leftMax = max(abs(CBV_plot),[],'omitnan');
+rightMax = max(abs([GFP_before_plot(:); GFP_after_plot(:)]),[],'omitnan');
+
+if ~isfinite(leftMax) || leftMax == 0
+    leftMax = 1;
+end
+
+if ~isfinite(rightMax) || rightMax == 0
+    rightMax = 1;
+end
+
+padFrac = 0.08;
+leftMax = leftMax * (1 + padFrac);
+rightMax = rightMax * (1 + padFrac);
+
+yyaxis left
+ylim([-leftMax leftMax])
+
+yyaxis right
+ylim([-6 6])
+
+xlim([FigTime(1) FigTime(end)])
+xlabel('Time (min)')
+
+lgd = legend('CBV','Photobleaching-corrected GFP','Hemodynamic-corrected GFP','Location','best');
+legend('boxoff')
+styleLegend(lgd,fontName,fontSizeLeg);
+
+formatYYAxes(gca,fontName,fontSizeAx,fontSizeLab,fontSizeTitle,clr.CBV_final,clr.GFP_final);
+
+% Re-apply y-limits after formatting
+yyaxis left
+ylim([-leftMax leftMax])
+
+% yyaxis right
+% ylim([-rightMax rightMax])
+% 
+saveCurrentFigure(fig,saveDir,'OriginalSlowFast_HemoCorrection_4x1_before_after_LPF',savePNG,savePDF,saveFIG);
+%% ============================================================
+%  HISTOGRAMS BEFORE AND AFTER HEMODYNAMIC CORRECTION
+%% ============================================================
+
+fig = figure('Name','Slow-fast correction histogram', ...
+             'Color','w');
+
+%% ---------- BEFORE CORRECTION ----------
+subplot(1,2,1)
+
+m = isfinite(CBVData_C) & isfinite(GFPData_C);
+
+x = CBVData_C(m);
+y = GFPData_C(m);
+
+histogram2(x,y,60,...
+    'DisplayStyle','tile',...
+    'ShowEmptyBins','on');
+
+axis square
+hold on
+
+xlabel('CBV F/F0 (%)')
+ylabel('Photobleaching-corrected GFP F/F0 (%)')
+
+xLine = linspace(prctile(x,1), prctile(x,99), 200);
+plot(xLine, polyval(p_slow,xLine), ...
+    'Color', clr.fitLine, ...
+    'LineWidth', lwFit)
+
+title('Before correction')
+
+set(gca,...
+    'FontName',fontName,...
+    'FontSize',fontSizeAx,...
+    'XColor',[0 0 0],...
+    'YColor',[0 0 0]);
+
+%% ---------- AFTER CORRECTION ----------
+subplot(1,2,2)
+
+m = isfinite(CBVData_C) & isfinite(GFP_corrected);
+
+x = CBVData_C(m);
+y = GFP_corrected(m);
+
+histogram2(x,y,60,...
+    'DisplayStyle','tile',...
+    'ShowEmptyBins','on');
+
+axis square
+hold on
+
+xlabel('CBV F/F0 (%)')
+ylabel('Hemodynamic-corrected GFP F/F0 (%)')
+
+title('After correction')
+
+set(gca,...
+    'FontName',fontName,...
+    'FontSize',fontSizeAx,...
+    'XColor',[0 0 0],...
+    'YColor',[0 0 0]);
+
+saveCurrentFigure(fig,...
+    saveDir,...
+    'OriginalSlowFast_HemoCorrection_Histogram_BeforeAfter',...
+    savePNG,...
+    savePDF,...
+    saveFIG);
+%% ============================================================
+%  PRINT SUMMARY
+%% ============================================================
+
+r_before = corr(CBVData_C, GFPData_C, 'Rows','complete');
+r_after  = corr(CBVData_C, GFP_corrected, 'Rows','complete');
+
+fprintf('\nOriginal slow-fast hemodynamic correction complete.\n');
+fprintf('Data chunk used: %s\n', figTitleSuffix);
+fprintf('Slow window: %.2f sec\n', slowWinSec);
+fprintf('Asymmetric penalty kAsym: %.2f\n', kAsym);
+fprintf('Iterations: %d\n', nIter);
+fprintf('Slow fit slope: %.6f\n', p_slow(1));
+fprintf('Slow fit intercept: %.6f\n', p_slow(2));
+fprintf('Fast fit slope: %.6f\n', p_fast(1));
+fprintf('Fast fit intercept: %.6f\n', p_fast(2));
+fprintf('Before correction corr(CBV, GFP): %.4f\n', r_before);
+fprintf('After correction corr(CBV, corrected GFP): %.4f\n\n', r_after);
+
+%% ============================================================
+%  LOCAL FUNCTIONS
+%% ============================================================
+
+function formatYYAxes(ax,fontName,fontSizeAx,fontSizeLab,fontSizeTitle,leftColor,rightColor)
+
+    set(ax,...
+        'FontName',fontName,...
+        'FontSize',fontSizeAx,...
+        'XColor',[0 0 0]);
+
+    ax.Title.FontName = fontName;
+    ax.Title.FontSize = fontSizeTitle;
+
+    ax.XLabel.FontName = fontName;
+    ax.XLabel.FontSize = fontSizeLab;
+    ax.XLabel.Color = [0 0 0];
+
+    yyaxis(ax,'left');
+    ax.YColor = leftColor;
+    ax.YLabel.FontName = fontName;
+    ax.YLabel.FontSize = fontSizeLab;
+    ax.YLabel.Color = leftColor;
+
+    yyaxis(ax,'right');
+    ax.YColor = rightColor;
+    ax.YLabel.FontName = fontName;
+    ax.YLabel.FontSize = fontSizeLab;
+    ax.YLabel.Color = rightColor;
+end
+
+function styleLegend(lgd,fontName,fontSizeLeg)
+
+    set(lgd,...
+        'Box','off',...
+        'FontName',fontName,...
+        'FontSize',fontSizeLeg,...
+        'Orientation','horizontal');
+
+    try
+        lgd.NumColumns = numel(lgd.String);
+    catch
+    end
+
+    lgd.ItemTokenSize = [12,10];
+end
+
+function saveCurrentFigure(figH,saveDir,baseName,savePNG,savePDF,saveFIG)
+
+    if ~exist(saveDir,'dir')
+        mkdir(saveDir);
+    end
+
+    stub = baseName;
+
+    set(figH,'PaperPositionMode','auto');
+    set(figH,'Renderer','painters');
+
+    if savePDF
+        print(figH, fullfile(saveDir,[stub '.pdf']), ...
+            '-dpdf', '-painters');
+    end
+
+    if savePNG
+        print(figH, fullfile(saveDir,[stub '.png']), ...
+            '-dpng', '-r300');
+    end
+
+    if saveFIG
+        savefig(figH, fullfile(saveDir,[stub '.fig']));
+    end
+end
+
+function alignYYAxisZero(ax,leftData,rightData,padFrac)
+
+    if nargin < 4
+        padFrac = 0.08;
+    end
+
+    leftData = leftData(:);
+    rightData = rightData(:);
+
+    leftData = leftData(isfinite(leftData));
+    rightData = rightData(isfinite(rightData));
+
+    if isempty(leftData)
+        leftMax = 1;
+    else
+        leftMax = max(abs(leftData));
+    end
+
+    if isempty(rightData)
+        rightMax = 1;
+    else
+        rightMax = max(abs(rightData));
+    end
+
+    if leftMax == 0 || ~isfinite(leftMax)
+        leftMax = 1;
+    end
+
+    if rightMax == 0 || ~isfinite(rightMax)
+        rightMax = 1;
+    end
+
+    leftMax = leftMax * (1 + padFrac);
+    rightMax = rightMax * (1 + padFrac);
+
+    yyaxis(ax,'left')
+    ylim(ax,[-leftMax leftMax])
+
+    yyaxis(ax,'right')
+    ylim(ax,[-rightMax rightMax])
+end

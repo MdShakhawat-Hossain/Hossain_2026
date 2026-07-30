@@ -209,7 +209,7 @@ patch([data.AllOptoStim.mean_timeVector' fliplr(data.AllOptoStim.mean_timeVector
 
 % plot(data.AllOptoStim.mean_timeVector,data.AllOptoStim.P_NECBV_Mean + data.AllOptoStim.P_NECBV_yCI95,'-','color',[0.6350 0.0780 0.1840],'LineWidth',0.10)
 ylabel('CBV \DeltaF/F (%)')
-ylim([-1.5 1]);
+ylim([-0.3 0.3]);
 
 yyaxis right
 p3= plot(data.AllOptoStim.mean_timeVector,data.AllOptoStim.PupilDiameter_Mean,'-','color','k','LineWidth',2);
@@ -266,7 +266,7 @@ patch([data.NoSleep_OptoStim.mean_timeVector' fliplr(data.NoSleep_OptoStim.mean_
 
 % plot(data.NoSleep_OptoStim.mean_timeVector,data.NoSleep_OptoStim.P_NECBV_Mean + data.NoSleep_OptoStim.P_NECBV_yCI95,'-','color',[0.6350 0.0780 0.1840],'LineWidth',0.10)
 ylabel('CBV \DeltaF/F (%)')
-ylim([-1.5 1]);
+ylim([-0.3 0.3]);
 
 yyaxis right
 p3= plot(data.NoSleep_OptoStim.mean_timeVector,data.NoSleep_OptoStim.PupilDiameter_Mean,'-','color','k','LineWidth',2);
@@ -324,7 +324,7 @@ patch([data.CauseArousal_OptoStim.mean_timeVector' fliplr(data.CauseArousal_Opto
 
 % plot(data.CauseArousal_OptoStim.mean_timeVector,data.CauseArousal_OptoStim.P_NECBV_Mean + data.CauseArousal_OptoStim.P_NECBV_yCI95,'-','color',[0.6350 0.0780 0.1840],'LineWidth',0.10)
 ylabel('CBV \DeltaF/F (%)')
-ylim([-1.5 1]);
+ylim([-0.3 0.3]);
 
 yyaxis right
 p3= plot(data.CauseArousal_OptoStim.mean_timeVector,data.CauseArousal_OptoStim.PupilDiameter_Mean,'-','color','k','LineWidth',2);
@@ -381,7 +381,7 @@ patch([data.CauseSleep_OptoStim.mean_timeVector' fliplr(data.CauseSleep_OptoStim
 
 % plot(data.CauseSleep_OptoStim.mean_timeVector,data.CauseSleep_OptoStim.P_NECBV_Mean + data.CauseSleep_OptoStim.P_NECBV_yCI95,'-','color',[0.6350 0.0780 0.1840],'LineWidth',0.10)
 ylabel('CBV \DeltaF/F (%)')
-ylim([-1.5 1]);
+ylim([-0.3 0.3]);
 
 yyaxis right
 p3= plot(data.CauseSleep_OptoStim.mean_timeVector,data.CauseSleep_OptoStim.PupilDiameter_Mean,'-','color','k','LineWidth',2);
@@ -459,9 +459,9 @@ set(ax7,'position',ax7Pos);
         if ~exist(dirpath,'dir')
             mkdir(dirpath);
         end
-        savefig(summaryFigureN,[dirpath ManipulationType '_' 'OptoStim_Response_CI_ACh_NE']); %animalID   
+        savefig(summaryFigureN,[dirpath ManipulationType '_' 'OptoStim_Response_CI_Sleep']); %animalID   
         set(summaryFigureN,'PaperPositionMode','auto');
-        print('-painters','-dpdf','-fillpage',[dirpath ManipulationType '_'  'OptoStim_Response_CI_ACh_NE']) % animalID _NoSleep NoSleep_
+        print('-painters','-dpdf','-fillpage',[dirpath ManipulationType '_'  'OptoStim_Response_CI_Sleep']) % animalID _NoSleep NoSleep_
         close 
     end
 end

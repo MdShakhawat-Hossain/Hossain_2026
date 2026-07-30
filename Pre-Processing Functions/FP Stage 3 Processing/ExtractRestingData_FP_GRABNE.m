@@ -19,7 +19,7 @@ for a = 1:length(dataTypes)
     elseif strcmp(dataType,'CBV') == true || strcmp(dataType,'GFP') == true || strcmp(dataType,'Isos') == true 
         subDataTypes = {'Z_ACh','Z_NE','P_ACh','P_NE'};
     elseif strcmp(dataType,'Pupil') == true
-        subDataTypes = {'Diameter'};%{'pupilArea','Diameter','mmarea','mmDiameter','CentroidX','CentroidY'};
+        subDataTypes = {'Diameter'};
     else
         subDataTypes = {'deltaBandPower','thetaBandPower','alphaBandPower','betaBandPower','gammaBandPower','corticalPower','EEGPower','deltaBandSignal','thetaBandSignal','alphaBandSignal','betaBandSignal','gammaBandSignal','corticalSignal','EEGSignal'};
     end
@@ -63,6 +63,8 @@ for a = 1:length(dataTypes)
                     % Extract data from the trial and add to the cell array for the current loaded file
                     if strcmp(dataType,'CBV') == true || strcmp(dataType,'GFP') == true || strcmp(dataType,'Isos') == true 
                         trialRestVals{d} = ProcData.data.(dataTypes{a}).(subDataTypes{b})(startInd:stopInd,:)';
+                    elseif strcmp(dataType,'binWhiskerAngle') == true || strcmp(dataType,'whiskerAngle') == true || strcmp(dataType,'binForceSensor') == true || strcmp(dataType,'forceSensor') == true 
+                        trialRestVals{d} = ProcData.data.(dataTypes{a})(:,startInd:stopInd);
                     else
                         trialRestVals{d} = ProcData.data.(dataTypes{a}).(subDataTypes{b})(:,startInd:stopInd);
                     end

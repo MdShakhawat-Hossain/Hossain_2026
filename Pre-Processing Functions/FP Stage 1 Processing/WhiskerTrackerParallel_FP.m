@@ -22,7 +22,7 @@ disp(['WhiskerTrackerParallel: Binary file import time was ' num2str(importTime)
 % Transfer the images to the GPU
 
 %split the data into chunks to process in gpuArray
-maxGPUArraySize = 100000;
+maxGPUArraySize = 50000; % 100000
 InitialIdx = 1;
 MaxFrames = size(baslerFrames,3);
 LoopSize = ceil(MaxFrames/maxGPUArraySize);

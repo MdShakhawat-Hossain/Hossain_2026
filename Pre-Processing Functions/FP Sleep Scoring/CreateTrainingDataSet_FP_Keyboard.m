@@ -5,7 +5,7 @@ for a = 1:size(procDataFileIDs,1)
     modelDataFileID = [procDataFileID(1:end-12) 'ModelData.mat'];
     trainingDataFileID = [procDataFileID(1:end-12) 'TrainingData.mat'];
     if ~exist(trainingDataFileID,'file') % || exist(trainingDataFileID,'file') % just for these case. since I need to redo all the scoring
-        disp(['Loading ' procDataFileID ' for manual sleep scoring.' ]); disp(' ')
+        disp(['Loading ' procDataFileID ' for manual sleep scoring. (' num2str(a) '/' num2str(size(procDataFileIDs,1)) ')' ]); disp(' ')
         load(procDataFileID)
         load(modelDataFileID)
         saveFigs = 'n';

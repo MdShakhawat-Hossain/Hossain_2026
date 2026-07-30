@@ -1,0 +1,314 @@
+clear; close all; clc;
+
+%% ---------------- User options ----------------
+fit_mode = 'sequential';     % 'joint' or 'sequential'
+kernel_length = 10;          % seconds
+fs = 30;                     % Hz
+
+%% ---------------- Load training data ----------------
+if exist('modelData.mat','file') ~= 2
+    error('modelData.mat not found. Please prepare training data first.');
+end
+load('modelData.mat','modelData');
+
+time_segment = ((0*fs)+1):(13*fs);
+train_NE   = modelData.train_NE(time_segment);
+train_CaMK = modelData.train_CaMk(time_segment);
+train_CBV  = modelData.train_CBV(time_segment);
+train_CBV_CI95  = modelData.train_CBV_CI95(time_segment);
+
+% columnize
+train_NE   = train_NE(:);
+train_CaMK = train_CaMK(:);
+train_CBV  = train_CBV(:);
+train_CBV_CI95 = train_CBV_CI95(:);
+
+%% ---------------- Colors ----------------
+COL_NE   = [0 1 0];    % green
+COL_CaMK = [0.600 0.200 0.800];    % bright purple
+COL_CBV  = [1.000 0.000 0.000];    % red
+COL_PRED = [0.000 0.000 0.000];    % black
+
+%% ---------------- Kernels ----------------
+gamma_fun = @(t,a,b) (t.^(a-1).*exp(-t/b)) ./ (b^a * gamma(a));
+kernel_fun_NE   = @(p,t) -p(1) * gamma_fun(max(t-p(4),0), p(2), p(3));  % negative
+kernel_fun_CaMK = @(p,t)  p(1) * gamma_fun(max(t-p(4),0), p(2), p(3));  % positive
+
+t_kernel = (0:1/fs:kernel_length)';
+
+%% ---------------- Inits / bounds / solver ----------------
+p0_NE   = [0, 2.0, 0.7, 0.5];
+p0_CaMK = [0, 1.2, 0.4, 0.1];
+
+lb_NE   = [0.0001, 1, 0, 0];   ub_NE   = [5, 4, 2, 1];
+lb_CaMK = [0.0001, 1, 0, 0];   ub_CaMK = [5, 2, 1, 1];
+
+opts = optimoptions('fmincon', ...
+    'Display','iter', 'MaxFunctionEvaluations',20000, 'MaxIterations',20000);
+
+%% ---------------- Fit ----------------
+switch lower(fit_mode)
+    case 'joint'
+        p0_joint = [p0_NE, p0_CaMK];
+        lb_joint = [lb_NE, lb_CaMK];
+        ub_joint = [ub_NE, ub_CaMK];
+
+        model_fun_joint = @(p) ...
+            filter(kernel_fun_NE(p(1:4),   t_kernel),1,train_NE) + ...
+            filter(kernel_fun_CaMK(p(5:8),t_kernel),1,train_CaMK);
+
+        cost_fun_joint = @(p) norm(model_fun_joint(p) - train_CBV, 2);
+        p_fit_joint = fmincon(cost_fun_joint, p0_joint, [], [], [], [], lb_joint, ub_joint, [], opts);
+
+        p_fit_NE   = p_fit_joint(1:4);
+        p_fit_CaMK = p_fit_joint(5:8);
+
+    case 'sequential'
+        % Step 1: CaMK
+        cost_fun_CaMK = @(p) norm(filter(kernel_fun_CaMK(p,t_kernel),1,train_CaMK) - train_CBV);
+        p_fit_CaMK = fmincon(cost_fun_CaMK, p0_CaMK, [], [], [], [], lb_CaMK, ub_CaMK, [], opts);
+        pred_CaMK = filter(kernel_fun_CaMK(p_fit_CaMK,t_kernel),1,train_CaMK);
+        resid1 = train_CBV - pred_CaMK;
+
+        % Step 2: NE
+        cost_fun_NE = @(p) norm(filter(kernel_fun_NE(p,t_kernel),1,train_NE) - resid1);
+        p_fit_NE = fmincon(cost_fun_NE, p0_NE, [], [], [], [], lb_NE, ub_NE, [], opts);
+
+    otherwise
+        error('fit_mode must be "joint" or "sequential"');
+end
+%% ---------------- Print learned parameters ----------------
+fprintf('\n==== Fit Parameters ====\n');
+fprintf('NE:   amp = %.4f, tau = %.2f, scale = %.2f, delay = %.2f\n', p_fit_NE);
+fprintf('CaMK: amp = %.4f, tau = %.2f, scale = %.2f, delay = %.2f\n', p_fit_CaMK);
+fprintf('\n')
+%% ---------------- Training predictions & metrics ----------------
+CBV_pred_NE   = filter(kernel_fun_NE(p_fit_NE, t_kernel),1,train_NE);
+CBV_pred_CaMK = filter(kernel_fun_CaMK(p_fit_CaMK, t_kernel),1,train_CaMK);
+CBV_pred      = CBV_pred_NE + CBV_pred_CaMK;
+
+% Contribution windows
+time_seg = ((2*fs)+1):(12*fs);
+abs_area_NE   = trapz(time_seg, abs(CBV_pred_NE(time_seg)));
+abs_area_CaMK = trapz(time_seg, abs(CBV_pred_CaMK(time_seg)));
+NE_over_CaMK  = abs_area_NE / max(eps,abs_area_CaMK);
+
+% r-values
+r_total = corr(CBV_pred, train_CBV);
+r_NE    = corr(CBV_pred_NE,  train_CBV);
+r_CaMK  = corr(CBV_pred_CaMK,train_CBV);
+
+% AIC (8 params)
+n = length(train_CBV);
+k_full = 8;
+SSE_full = sum((train_CBV - CBV_pred).^2);
+AIC_full = n * log(SSE_full / n) + 2 * k_full;
+
+% R^2 (coefficient of determination)
+SS_res = SSE_full;
+SS_tot = sum((train_CBV - mean(train_CBV)).^2);
+R2_full = 1 - SS_res/SS_tot;
+%% ---------------- Save structure ----------------
+Model_NE_CaMK = struct();
+Model_NE_CaMK.FitMode = fit_mode;
+Model_NE_CaMK.Fit.p_fit_NE   = p_fit_NE;
+Model_NE_CaMK.Fit.p_fit_CaMK = p_fit_CaMK;
+Model_NE_CaMK.Metrics.Training.r_total = r_total;
+Model_NE_CaMK.Metrics.Training.r_NE    = r_NE;
+Model_NE_CaMK.Metrics.Training.r_CaMK  = r_CaMK;
+Model_NE_CaMK.Metrics.Training.NE_over_CaMK = NE_over_CaMK;
+Model_NE_CaMK.Metrics.Training.AIC     = AIC_full;
+Model_NE_CaMK.Metrics.Training.R2 = R2_full;
+
+%% ---------------- Plot: kernels & training fit ----------------
+f_model = figure('Name','Model Fit','NumberTitle','off');
+
+subplot(1,2,1);
+plot(t_kernel, kernel_fun_NE(p_fit_NE,t_kernel),  '-', 'Color',COL_NE,   'LineWidth',2); hold on;
+plot(t_kernel, kernel_fun_CaMK(p_fit_CaMK,t_kernel),'-','Color',COL_CaMK,'LineWidth',2);
+xlim([0 kernel_length]); axis square;
+title('Fitted kernels');
+legend('NE','CaMKIIa','Location','northeast'); legend('boxoff');
+
+subplot(1,2,2);
+timevec = ((1:length(train_CBV))/fs)-1;
+pr = plot(timevec, train_CBV, '-', 'Color',COL_CBV, 'LineWidth',1.5); hold on
+pp = plot(timevec, CBV_pred,  '-', 'Color',COL_PRED,'LineWidth',1.5);
+pn = plot(timevec, CBV_pred_NE,  '-', 'Color',COL_NE,   'LineWidth',1.2);
+pc = plot(timevec, CBV_pred_CaMK,'-', 'Color',COL_CaMK,'LineWidth',1.2);
+fill([timevec fliplr(timevec)], ...
+     [train_CBV+train_CBV_CI95; flipud(train_CBV-train_CBV_CI95)]', ...
+     COL_CBV, 'EdgeColor','none','FaceAlpha',0.3,'HandleVisibility','off');
+xlabel('Time (s)'); ylabel('CBV (%)'); axis square;
+% title(sprintf('Training fit (r = %.2f)', r_total));
+legend([pr,pp,pn,pc], 'CBV','CBV pred','NE cont','CaMKIIa cont', ...
+       'Location','northeast'); legend('boxoff');
+xlim([timevec(1) timevec(end)])
+
+savefig(f_model,'Model_Fit_NE_CaMK.fig');
+print(f_model,'-dpdf','-fillpage','Model_Fit_NE_CaMK.pdf');
+print(f_model,'-dpng','-r300','Model_Fit_NE_CaMK.png');
+close(f_model);
+
+%% ---------------- Sleep transition predictions ----------------
+if exist('testData.mat','file') == 2
+    load('testData.mat'); 
+    trans_types = fieldnames(testData);
+
+    % Manual y-lims per transition
+    ylims.AWAKEtoNREM = [-0.2 0.2];
+    ylims.NREMtoAWAKE = [-0.25 0.25];
+    ylims.NREMtoREM   = [-0.35 0.35];
+    ylims.REMtoAWAKE  = [-0.5 0.5];
+
+    timevec = (1:(60*fs))/fs - 30;  
+    summaryFigure = figure('Name','Sleep Transitions','NumberTitle','off');
+    % sgtitle(sprintf('Predictions (%s fit)',fit_mode));
+
+    for tt = 1:length(trans_types)
+        trans = trans_types{tt};
+        NE_sig    = testData.(trans).NE(:);
+        CaMK_sig  = testData.(trans).CaMK(:);
+        CBV_true  = testData.(trans).CBV(:);
+        CBV_CI95t = testData.(trans).CBV_CI95(:);
+
+        % Pad to reduce edge artifacts
+        pad_len = length(t_kernel);
+        pad = @(x) [flipud(x(1:pad_len)); x; flipud(x(end-pad_len+1:end))];
+
+        pred_NE   = filter(kernel_fun_NE(p_fit_NE,   t_kernel),1,pad(NE_sig));
+        pred_CaMK = filter(kernel_fun_CaMK(p_fit_CaMK,t_kernel),1,pad(CaMK_sig));
+
+        % Trim padding
+        pred_NE   = pred_NE(pad_len+1:pad_len+length(NE_sig));
+        pred_CaMK = pred_CaMK(pad_len+1:pad_len+length(CaMK_sig));
+        pred_total = pred_NE + pred_CaMK;
+
+        % Metrics
+        r_test = corr(pred_total, CBV_true);
+        Model_NE_CaMK.Metrics.Transitions.(trans).r_total = r_test;
+        Model_NE_CaMK.Metrics.Transitions.(trans).NE_over_CaMK = trapz(timevec, abs(pred_NE)) / max(eps,trapz(timevec, abs(pred_CaMK)));
+
+        % ----- Compute and save AIC for this transition -----
+        n_trans = length(CBV_true);
+        k_full  = 8;   % number of params (NE + CaMK, 4 each)
+        SSE_trans = sum((CBV_true - pred_total).^2);
+        AIC_trans = n_trans * log(SSE_trans / n_trans) + 2 * k_full;      
+        Model_NE_CaMK.Metrics.Transitions.(trans).AIC = AIC_trans;
+
+        % R^2 for this transition
+        SS_res_t = SSE_trans;
+        SS_tot_t = sum((CBV_true - mean(CBV_true)).^2);
+        R2_trans = 1 - SS_res_t/SS_tot_t;       
+        Model_NE_CaMK.Metrics.Transitions.(trans).R2 = R2_trans;
+
+        % Subplot map
+        switch trans
+            case 'AWAKEtoNREM', ax = subplot(2,2,1);
+            case 'NREMtoAWAKE', ax = subplot(2,2,2);
+            case 'NREMtoREM',   ax = subplot(2,2,3);
+            case 'REMtoAWAKE',  ax = subplot(2,2,4);
+        end
+
+        axes(ax); hold on
+        pr = plot(timevec, CBV_true,'-','Color',COL_CBV, 'LineWidth',1.5);
+        fill([timevec fliplr(timevec)], ...
+             [CBV_true+CBV_CI95t; flipud(CBV_true-CBV_CI95t)]', ...
+             COL_CBV,'EdgeColor','none','FaceAlpha',0.3,'HandleVisibility','off');
+        pp = plot(timevec, pred_total,'-','Color',COL_PRED,'LineWidth',1.5);
+        pn = plot(timevec, pred_NE,  '-','Color',COL_NE,   'LineWidth',1.2);
+        pc = plot(timevec, pred_CaMK,'-', 'Color',COL_CaMK,'LineWidth',1.2);
+
+        xlabel('Time (s)'); ylabel('\DeltaF/F CBV (%)'); axis square;
+        xlim([-30 30]); ylim(ylims.(trans));
+        % title(sprintf('%s, r=%.2f', trans, r_test));
+
+        % ---- Transition color bar ----
+        yl = ylim; y_max = yl(2);
+        bar_height = 0.05*(yl(2)-yl(1));
+        yb = y_max + bar_height; yt = y_max + 2*bar_height;
+        x1 = [-30,0,0,-30]; y1 = [yb yb yt yt];
+        x2 = [0,30,30,0];   y2 = [yb yb yt yt];
+        switch trans
+            case 'AWAKEtoNREM'
+                patch(x1,y1,[0 0 0],'EdgeColor','none'); 
+                patch(x2,y2,[0.3216 0.7373 0.9216],'EdgeColor','none');
+            case 'NREMtoAWAKE'
+                patch(x1,y1,[0.3216 0.7373 0.9216],'EdgeColor','none'); 
+                patch(x2,y2,[0 0 0],'EdgeColor','none');
+            case 'NREMtoREM'
+                patch(x1,y1,[0.3216 0.7373 0.9216],'EdgeColor','none'); 
+                patch(x2,y2,[0.9176 0.1412 0.1529],'EdgeColor','none');
+            case 'REMtoAWAKE'
+                patch(x1,y1,[0.9176 0.1412 0.1529],'EdgeColor','none'); 
+                patch(x2,y2,[0 0 0],'EdgeColor','none');
+        end
+        ylim([yl(1) yt]);  % extend ylim for bar
+
+        % Legend
+        if mod(tt,2)==0
+            L = legend([pr,pp,pn,pc], 'CBV','CBV pred','NE cont','CaMKIIa cont', ...
+                'Location','southwest');
+        else
+            L = legend([pr,pp,pn,pc], 'CBV','CBV pred','NE cont','CaMKIIa cont', ...
+                'Location','southeast');
+        end
+        legend('boxoff'); set(L,'AutoUpdate','off');
+    end
+
+    savefig(summaryFigure,'Transitions_NE_CaMK.fig');
+    print(summaryFigure,'-dpdf','-fillpage','Transitions_NE_CaMK.pdf');
+    print(summaryFigure,'-dpng','-r300','Transitions_NE_CaMK.png');
+    close(summaryFigure);
+end
+
+%% ---------------- OptoData predictions ----------------
+if exist('optoData.mat','file') == 2
+    load('optoData.mat');
+    opto_segment = ((0*fs)+1):(30*fs);
+    opto_NE   = optoData.opto_NE(opto_segment);
+    opto_CaMK = optoData.opto_CaMK(opto_segment);
+    opto_CBV  = optoData.opto_CBV(opto_segment);
+    opto_CI95 = optoData.opto_CBV_CI95(opto_segment);
+
+    % Pad
+    pad_len = 15*fs;
+    pad = @(x) [flipud(x(1:pad_len)); x; flipud(x(end-pad_len+1:end))];
+    opto_pred_NE   = filter(kernel_fun_NE(p_fit_NE, t_kernel),1,pad(opto_NE));
+    opto_pred_CaMK = filter(kernel_fun_CaMK(p_fit_CaMK,t_kernel),1,pad(opto_CaMK));
+
+    % Trim
+    opto_pred_NE   = opto_pred_NE(pad_len+1:pad_len+length(opto_NE));
+    opto_pred_CaMK = opto_pred_CaMK(pad_len+1:pad_len+length(opto_CaMK));
+    opto_pred_total = opto_pred_NE + opto_pred_CaMK;
+
+    % Metrics
+    r_opto = corr(opto_pred_total, opto_CBV);
+    NE_over_CaMK_opto = trapz(opto_pred_NE) / max(eps,trapz(opto_pred_CaMK));
+
+    Model_NE_CaMK.Metrics.Opto.r_total = r_opto;
+    Model_NE_CaMK.Metrics.Opto.NE_over_CaMK = NE_over_CaMK_opto;
+
+    % Plot
+    tvec = (1:length(opto_CBV))/fs;
+    f = figure('Name','OptoData','NumberTitle','off');
+    subplot(121)
+    pr = plot(tvec, opto_CBV,'r-','LineWidth',1.5); hold on
+    fill([tvec fliplr(tvec)], ...
+         [opto_CBV+opto_CI95; flipud(opto_CBV-opto_CI95)]', ...
+         COL_CBV,'EdgeColor','none','FaceAlpha',0.3,'HandleVisibility','off');
+    pp = plot(tvec, opto_pred_total,'k-','LineWidth',1.5);
+    pn = plot(tvec, opto_pred_NE,'g-','LineWidth',1.2);
+    pc = plot(tvec, opto_pred_CaMK,'-','Color',COL_CaMK,'LineWidth',1.2);
+    xlabel('Time (s)'); ylabel('CBV (%)'); axis square;
+    legend([pr,pp,pn,pc],'CBV','CBV pred','NE cont','CaMKIIa cont','Location','southwest'); legend('boxoff');
+    % title(sprintf('Opto prediction, r=%.2f',r_opto));
+
+    savefig(f,'OptoData_NE_CaMK.fig');
+    print(f,'-dpdf','-fillpage','OptoData_NE_CaMK.pdf');
+    print(f,'-dpng','-r300','OptoData_NE_CaMK.png');
+    close(f);
+end
+
+%% ---------------- Save model struct ----------------
+save('Model_NE_CaMK.mat','Model_NE_CaMK');

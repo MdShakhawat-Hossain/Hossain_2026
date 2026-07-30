@@ -1,174 +1,293 @@
 function [EventData] = ExtractEventTriggeredData_FP_GRABNE(procdataFiles,dataTypes)
 %________________________________________________________________________________________________________________________
-% Written by Kevin L. Turner
-% Ph.D. Candidate, Department of Bioengineering
-% The Pennsylvania State University
-% Adapted from code written by Aaron T. Winder
-%________________________________________________________________________________________________________________________
 %
-% Purpose: Extracts all event-triggered data from the data using behavioral flags
-%________________________________________________________________________________________________________________________
+%   Purpose:
+%       Extracts event-triggered data from ProcData files based on behavioral flags.
+%       Compatible with both hierarchical (e.g., CBV.P_NE) and direct (e.g., whiskerAngle) signals.
 
 EventData = [];
-epoch.duration = 30;
-epoch.offset = 15;
-% Control for dataTypes as string
-if not(iscell(dataTypes))
+epoch.duration = 30;   % seconds
+epoch.offset   = 15;   % seconds
+
+% Ensure dataTypes is a cell
+if ~iscell(dataTypes)
     dataTypes = {dataTypes};
 end
+
+% ========================================================================
+% MAIN LOOP OVER DATA TYPES
+% ========================================================================
 for a = 1:length(dataTypes)
     dataType = char(dataTypes(a));
-    if strcmp(dataType,'EMG') == true
-        subDataTypes = {'emg','emgSignal'};
-    elseif strcmp(dataType,'CBV') == true || strcmp(dataType,'GFP') == true|| strcmp(dataType,'Isos') == true
-        subDataTypes = {'Z_ACh','Z_NE','P_ACh','P_NE'};
-    elseif strcmp(dataType,'Pupil') == true
-        subDataTypes = {'Diameter'};%{'pupilArea','Diameter','mmarea','mmDiameter','CentroidX','CentroidY'};
-    else
-        subDataTypes = {'deltaBandPower','thetaBandPower','alphaBandPower','betaBandPower','gammaBandPower','corticalPower','deltaBandSignal','thetaBandSignal','alphaBandSignal','betaBandSignal','gammaBandSignal','corticalSignal'};
 
+    % ------------------------------------------------------------
+    % Determine subDataTypes for hierarchical or direct signals
+    % ------------------------------------------------------------
+    if strcmp(dataType,'EMG')
+        subDataTypes = {'emg','emgSignal'};
+
+    elseif ismember(dataType,{'CBV','GFP','Isos'})
+        subDataTypes = {'Z_ACh','Z_NE','P_ACh','P_NE'};
+
+    elseif strcmp(dataType,'Pupil')
+        subDataTypes = {'Diameter'};
+
+    elseif ismember(dataType,{'binWhiskerAngle','whiskerAngle','binForceSensor','forceSensor'})
+        % Direct-access signals (no subfields)
+        subDataTypes = {'direct'};  % internal flag only
+
+    else
+        subDataTypes = {'deltaBandPower','thetaBandPower','alphaBandPower','betaBandPower',...
+                        'gammaBandPower','corticalPower','deltaBandSignal','thetaBandSignal',...
+                        'alphaBandSignal','betaBandSignal','gammaBandSignal','corticalSignal'};
     end
+
+    % Temporary structure to collect event data
     temp = struct();
+
+    % ====================================================================
+    % LOOP OVER FILES
+    % ====================================================================
     for b = 1:size(procdataFiles,1)
-        % Load ProcData File
-        filename = procdataFiles(b,:);
-        load(filename);
-        % Get the date and file ID to include in the EventData structure
-        [animal,fileDate,fileID] = GetFileInfo_FP(procdataFiles(b,:));
-        % Get the types of behaviors present in the file (stim,whisk,rest)
-        holddata = fieldnames(ProcData.flags);
-        behaviorFields = holddata([1,2,3,4],1); % behaviorFields = holddata([1,2],1);
+        filename = strtrim(procdataFiles(b,:));
+        if ~isfile(filename)
+            warning('File not found: %s. Skipping.', filename);
+            continue
+        end
+        load(filename, 'ProcData');
+
+        [animal,fileDate,fileID] = GetFileInfo_FP(filename);
+
+        % Skip files missing flags
+        if ~isfield(ProcData,'flags')
+            warning('%s missing ProcData.flags — skipping.', filename);
+            continue
+        end
+
+        behaviorFields = fieldnames(ProcData.flags);
+        if isempty(behaviorFields)
+            continue
+        end
+
+        % Limit to first four behaviors if present
+        behaviorFields = behaviorFields(1:min(4,numel(behaviorFields)));
+
+        % ================================================================
+        % LOOP OVER SUBDATATYPES
+        % ================================================================
         for c = 1:length(subDataTypes)
             sDT = char(subDataTypes(c));
-            % Set the sampling frequency for the dataType
             samplingRate = ProcData.notes.dsFs;
             trialDuration_sec = ProcData.notes.trialDuration_sec;
-            % Loop over the behaviors present in the file
+
+            % ============================================================
+            % LOOP OVER BEHAVIORS
+            % ============================================================
             for d = 1:length(behaviorFields)
-                %Preallocate space for unknown number of events using a
-                %'temporary' structure of cells
-                if not(isfield(temp,sDT))
-                    temp.(sDT) = [];
-                end
-                % Create behavioral subfields for the temp structure, if needed
-                if not(isfield(temp.(sDT),behaviorFields{d}))
-                    subFields = fieldnames(ProcData.flags.(behaviorFields{d}));
-                    blankCell = cell(1,size(procdataFiles,1));
-                    structVals = cell(size(subFields));
-                    structVals(:) = {blankCell};
-                    temp.(sDT).(behaviorFields{d}) = cell2struct(structVals,subFields,1)';
-                    temp.(sDT).(behaviorFields{d}).fileIDs = blankCell;
-                    temp.(sDT).(behaviorFields{d}).fileDates = blankCell;
-                    temp.(sDT).(behaviorFields{d}).data = blankCell;
-                end
-                % Assemble a structure to send to the sub-functions
-                fieldName2 = dataType;
+                behavior = behaviorFields{d};
+
+                % Load the signal properly
                 try
-                    data = ProcData.data.(fieldName2);
-                catch % some files don't have certain fields. Skip those
-                    data = [];
+                    if strcmp(sDT,'direct')
+                        signal = ProcData.data.(dataType);
+                    else
+                        signal = ProcData.data.(dataType).(sDT);
+                    end
+                catch
+                    continue
                 end
+
+                if isempty(signal)
+                    continue
+                end
+
+                % Prepare minimal structure for extraction
                 data.Flags = ProcData.flags;
                 data.notes = ProcData.notes;
-                % Extract the data from the epoch surrounding the event
-                disp(['Extracting ' dataType ' ' sDT ' event-triggered ' behaviorFields{d} ' data from file ' num2str(b) ' of ' num2str(size(procdataFiles,1)) '...']); disp(' ');
-%                 try
-%                     [chunkdata,evFilter] = ExtractBehavioralData(data,epoch,sDT,behaviorFields{d});
-%                 catch
-%                     chunkdata = [];
-%                     evFilter = [];
-%                 end
+                data.signal = signal;   % unified signal field
 
-                [chunkdata,evFilter] = ExtractBehavioralData(data,epoch,sDT,behaviorFields{d});
-                
-                % Add epoch details to temp struct
-                [temp] = AddEpochInfo(data,sDT,behaviorFields{d},temp,fileID,fileDate,evFilter,b);
-                temp.(sDT).(behaviorFields{d}).data{b} = chunkdata;
-                % Add the sampling frequency, assume all Fs are the same for given
-                % dataType
-                temp.(sDT).(behaviorFields{d}).samplingRate = {samplingRate};
-                temp.(sDT).(behaviorFields{d}).trialDuration_sec = {trialDuration_sec};
+                % Extract epochs around behavioral events
+                [chunkdata,evFilter] = ExtractBehavioralData(data,epoch,behavior);
+
+                if isempty(chunkdata)
+                    continue
+                end
+
+                % --------------------------------------------------------
+                % SAVE TO TEMP STRUCTURE
+                % --------------------------------------------------------
+                if strcmp(sDT,'direct')
+                    % Direct signals — store at top level
+                    if ~isfield(temp,behavior)
+                        subFields = fieldnames(ProcData.flags.(behavior));
+                        blankCell = cell(1,size(procdataFiles,1));
+                        structVals = cell(size(subFields));
+                        structVals(:) = {blankCell};
+                        temp.(behavior) = cell2struct(structVals,subFields,1)';
+                        temp.(behavior).fileIDs = blankCell;
+                        temp.(behavior).fileDates = blankCell;
+                        temp.(behavior).data = blankCell;
+                    end
+
+                    temp = AddEpochInfo(data,behavior,temp,'',fileID,fileDate,evFilter,b);
+                    temp.(behavior).data{b} = chunkdata;
+                    temp.(behavior).samplingRate = {samplingRate};
+                    temp.(behavior).trialDuration_sec = {trialDuration_sec};
+
+                else
+                    % Hierarchical subDataTypes
+                    if ~isfield(temp,sDT)
+                        temp.(sDT) = struct();
+                    end
+                    if ~isfield(temp.(sDT),behavior)
+                        subFields = fieldnames(ProcData.flags.(behavior));
+                        blankCell = cell(1,size(procdataFiles,1));
+                        structVals = cell(size(subFields));
+                        structVals(:) = {blankCell};
+                        temp.(sDT).(behavior) = cell2struct(structVals,subFields,1)';
+                        temp.(sDT).(behavior).fileIDs = blankCell;
+                        temp.(sDT).(behavior).fileDates = blankCell;
+                        temp.(sDT).(behavior).data = blankCell;
+                    end
+
+                    temp = AddEpochInfo(data,behavior,temp,sDT,fileID,fileDate,evFilter,b);
+                    temp.(sDT).(behavior).data{b} = chunkdata;
+                    temp.(sDT).(behavior).samplingRate = {samplingRate};
+                    temp.(sDT).(behavior).trialDuration_sec = {trialDuration_sec};
+                end
             end
         end
     end
-    % Convert the temporary stuct into a final structure
-    [EventData] = ProcessTempStruct(EventData,dataType,temp,epoch);
+
+    % ====================================================================
+    % CONVERT TEMP TO FINAL EVENTDATA STRUCT
+    % ====================================================================
+    EventData = ProcessTempStruct(EventData,dataType,temp,epoch);
 end
+
 save([animal '_EventData.mat'],'EventData','-v7.3');
-
 end
 
-function [chunkdata,evFilter] = ExtractBehavioralData(data,epoch,dataType,behavior)
-% Setup variables
+% ========================================================================
+% SUBFUNCTIONS
+% ========================================================================
+
+function [chunkdata,evFilter] = ExtractBehavioralData(data,epoch,behavior)
+% Extracts epochs of signal around event times for a given behavior.
+
 eventTime = data.Flags.(behavior).eventTime;
 trialDuration = data.notes.trialDuration_sec;
 samplingRate = data.notes.dsFs;
-% Get the content from data.(dataType)
-data = getfield(data,{},dataType,{});
-% Calculate start/stop times (seconds) for the events
-allEpochStarts = eventTime - epoch.offset*ones(size(eventTime));
-allEpochEnds = allEpochStarts + epoch.duration*ones(size(eventTime));
-% Filter out events which are too close to the beginning or end of trials
+signal = data.signal;
+
+if size(signal,1) > size(signal,2)
+    signal = signal';
+end
+
+% Compute event windows
+allEpochStarts = eventTime - epoch.offset;
+allEpochEnds   = allEpochStarts + epoch.duration;
 startFilter = allEpochStarts > 0;
-stopFilter = round(allEpochEnds) < trialDuration; % Apply "round" to give an extra half second buffer and prevent indexing errors
-evFilter = logical(startFilter.*stopFilter);
-% Convert the starts from seconds to samples, round down to the nearest sample, coerce the value above 1.
+stopFilter  = round(allEpochEnds) < trialDuration;
+evFilter    = logical(startFilter .* stopFilter);
+
+if ~any(evFilter)
+    chunkdata = [];
+    return
+end
+
 epochStarts = max(ceil(allEpochStarts(evFilter)*samplingRate),1);
-% Calculate stops indices using the duration of the epoch, this avoids potential matrix dimension erros caused by differences in rounding when converting from seconds to samples.
 sampleDur = round(epoch.duration*samplingRate);
-epochStops = epochStarts + sampleDur*ones(size(epochStarts));
-% Extract the chunk of data from the trial
-    if size(data,1) > size(data,2)
-        data = data';
-    end
+epochStops = epochStarts + sampleDur;
 
-chunkdata = zeros(sampleDur + 1,length(epochStarts),size(data,1));
+chunkdata = zeros(sampleDur + 1,length(epochStarts),size(signal,1));
 for a = 1:length(epochStarts)
-    chunkInds = epochStarts(a):epochStops(a);
-    chunkdata(:,a,:) = data(:,chunkInds)';
+    inds = epochStarts(a):epochStops(a);
+    if inds(end) > size(signal,2)
+        inds = inds(inds <= size(signal,2));
+    end
+    chunkdata(1:length(inds),a,:) = signal(:,inds)';
+end
 end
 
-end
+% ------------------------------------------------------------------------
+function [temp] = AddEpochInfo(data,behavior,temp,sDT,fileID,fileDate,evFilter,f)
+% Adds behavioral event flags and metadata to temp struct.
 
-function [temp] = AddEpochInfo(data,dataType,behavior,temp,fileID,fileDate,evFilter,f)
-% Get the field names for each behavior
 fields = fieldnames(data.Flags.(behavior));
-% Filter out the events which are too close to the trial edge
 for a = 1:length(fields)
     field = fields{a};
-    temp.(dataType).(behavior).(field){f} = data.Flags.(behavior).(field)(evFilter,:)';
-end
-% Tag each event with the file ID, arrange cell array horizontally for
-% later processing.
-temp.(dataType).(behavior).fileIDs{f} = repmat({fileID},1,sum(evFilter));
-temp.(dataType).(behavior).fileDates{f} = repmat({fileDate},1,sum(evFilter));
-
-end
-
-function [EventData] = ProcessTempStruct(EventData,dataType,temp,epoch)
-% Get the dataTypes from temp
-dTs = fieldnames(temp);
-for a = 1:length(dTs)
-    dT = dTs{a};
-    % Get dataType names
-    behaviorFields = fieldnames(temp.(dT));
-    % Intialize Behavior fields of the dataType sub-structure
-    structArray2 = cell(size(behaviorFields));
-    EventData.(dataType).(dT) = cell2struct(structArray2,behaviorFields,1);
-    for b = 1:length(behaviorFields)
-        behavior = behaviorFields{b};
-        % Get Behavior names
-        eventFields = fieldnames(temp.(dT).(behavior));
-        % Initialize Event fields for the Behavior sub-structure
-        structArray3 = cell(size(eventFields));
-        EventData.(dataType).(dT).(behavior) = cell2struct(structArray3,eventFields,1);
-        for c = 1:length(eventFields)
-            evField = eventFields{c};
-            transferArray = [temp.(dT).(behavior).(evField){:}];
-            EventData.(dataType).(dT).(behavior).(evField) = permute(transferArray,unique([2,1,ndims(transferArray)],'stable'));
-        end
-        EventData.(dataType).(dT).(behavior).epoch = epoch;
+    if isempty(sDT)
+        temp.(behavior).(field){f} = data.Flags.(behavior).(field)(evFilter,:)';
+    else
+        temp.(sDT).(behavior).(field){f} = data.Flags.(behavior).(field)(evFilter,:)';
     end
 end
 
+if isempty(sDT)
+    temp.(behavior).fileIDs{f}   = repmat({fileID},1,sum(evFilter));
+    temp.(behavior).fileDates{f} = repmat({fileDate},1,sum(evFilter));
+else
+    temp.(sDT).(behavior).fileIDs{f}   = repmat({fileID},1,sum(evFilter));
+    temp.(sDT).(behavior).fileDates{f} = repmat({fileDate},1,sum(evFilter));
+end
+end
+
+% ------------------------------------------------------------------------
+function [EventData] = ProcessTempStruct(EventData,dataType,temp,epoch)
+% Consolidates the temporary cell-based data into the final EventData struct.
+
+fields = fieldnames(temp);
+for a = 1:length(fields)
+    fName = fields{a};
+    if ~isstruct(temp.(fName))
+        continue
+    end
+
+    behaviorFields = fieldnames(temp.(fName));
+    structArray2 = cell(size(behaviorFields));
+
+    % If direct-access data (no subDataType)
+    if isfield(temp.(fName), 'data') && isfield(temp.(fName), 'fileIDs')
+        behaviorFields = fieldnames(temp);
+        for b = 1:length(behaviorFields)
+            behavior = behaviorFields{b};
+            eventFields = fieldnames(temp.(behavior));
+            structArray3 = cell(size(eventFields));
+            EventData.(dataType).(behavior) = cell2struct(structArray3,eventFields,1);
+            for c = 1:length(eventFields)
+                evField = eventFields{c};
+                if all(cellfun(@isempty,temp.(behavior).(evField)))
+                    EventData.(dataType).(behavior).(evField) = [];
+                    continue
+                end
+                transferArray = [temp.(behavior).(evField){:}];
+                EventData.(dataType).(behavior).(evField) = ...
+                    permute(transferArray,unique([2,1,ndims(transferArray)],'stable'));
+            end
+            EventData.(dataType).(behavior).epoch = epoch;
+        end
+        return
+    end
+
+    % Hierarchical dataType.subDataType
+    EventData.(dataType).(fName) = cell2struct(structArray2,behaviorFields,1);
+    for b = 1:length(behaviorFields)
+        behavior = behaviorFields{b};
+        eventFields = fieldnames(temp.(fName).(behavior));
+        structArray3 = cell(size(eventFields));
+        EventData.(dataType).(fName).(behavior) = cell2struct(structArray3,eventFields,1);
+        for c = 1:length(eventFields)
+            evField = eventFields{c};
+            if all(cellfun(@isempty,temp.(fName).(behavior).(evField)))
+                EventData.(dataType).(fName).(behavior).(evField) = [];
+                continue
+            end
+            transferArray = [temp.(fName).(behavior).(evField){:}];
+            EventData.(dataType).(fName).(behavior).(evField) = ...
+                permute(transferArray,unique([2,1,ndims(transferArray)],'stable'));
+        end
+        EventData.(dataType).(fName).(behavior).epoch = epoch;
+    end
+end
 end

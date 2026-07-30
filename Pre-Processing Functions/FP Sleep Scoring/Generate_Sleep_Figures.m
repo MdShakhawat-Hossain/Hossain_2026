@@ -1,12 +1,125 @@
 function [figHandle,ax1,ax2,ax3,ax4,ax5,ax7] = Generate_Sleep_Figures(procDataFileID,saveFigs)
-%________________________________________________________________________________________________________________________
-% Written by Md Shakhawat Hossain
-% The Pennsylvania State University, Dept. of Biomedical Engineering
-%________________________________________________________________________________________________________________________
+%GENERATE_SLEEP_FIGURES  Build a per-trial sleep-scoring summary figure.
 %
-% Purpose: Create a summary figure with sleep scores
-%________________________________________________________________________________________________________________________
-% [figHandle,ax1,ax2,ax3,ax4,ax5,ax7] = Generate_Sleep_Figures(procDataFileID,saveFigs)
+%   [figHandle,ax1,ax2,ax3,ax4,ax5,ax7] = Generate_Sleep_Figures(procDataFileID, saveFigs)
+%
+%   PURPOSE
+%     Create a 7-panel figure that summarizes behavior, fluorescence (NE/ACh),
+%     CBV, EMG, and ECoG for a single *_ProcData.mat file to visualize and
+%     validate manual sleep scores.
+%
+%   PANELS (top → bottom)
+%     (1) Force sensor (V)            + EMG power on right y-axis
+%     (2) Whisker angle (deg, 10 Hz LP) + EMG (raw) on right y-axis
+%     (3) Pupil diameter (z, 10 Hz LP) + movement/whisk bouts + stim markers
+%     (4) NE: CBV (left axis) + GRAB NE ΔF/F (right axis) + sleep state markers
+%     (5) ACh: CBV (left axis) + GRAB ACh ΔF/F (right axis)
+%     (6) Left ECoG (median filtered)
+%     (7) Left cortical spectrogram (ΔP/P %, semilog-f)
+%
+%   INPUTS
+%     procDataFileID : char/string
+%         Path or name of a *_ProcData.mat file containing a struct ProcData
+%         with the fields listed below.
+%
+%     saveFigs       : char ('y' or 'n')
+%         'y'  – save .fig and .tiff to ../Figures/Single Trial Figures/
+%         'n'  – do not save.
+%
+%   OUTPUTS
+%     figHandle : handle to the created figure.
+%     ax1..ax5  : axes handles for panels 1–5.
+%     ax7       : axes handle for the spectrogram (panel 7).
+%                 (Note: panel 6’s axis is created internally as ax6 but not
+%                 returned to keep the original function signature.)
+%
+%   REQUIRED FILES ON DISK
+%     • Spectrogram file for this trial:
+%         [animalID '_' fileID '_SpecDataA.mat']
+%       with fields:
+%         SpecData.cortical_LH.normS   % normalized power (Hz × time)
+%         SpecData.cortical_LH.T       % time (s)
+%         SpecData.cortical_LH.F       % frequency (Hz)
+%       (animalID, fileID are derived by GetFileInfo_FP(procDataFileID))
+%
+%   REQUIRED ProcData FIELDS
+%     ProcData.notes.dsFs                      % sampling rate (Hz, downsampled)
+%     ProcData.notes.trialDuration_sec         % trial duration (s)
+%
+%     ProcData.data.whiskerAngle               % whisker angle (deg)
+%     ProcData.data.binWhiskerAngle            % binary whisk vector
+%     ProcData.data.Pupil.zDiameter            % z-scored pupil diameter
+%     ProcData.data.forceSensor                % force sensor (V)
+%     ProcData.data.binForceSensor             % binary movement vector
+%     ProcData.data.EMG.emg                    % EMG “power/energy” series
+%     ProcData.data.EMG.emgSignal              % EMG signal (for panel 2)
+%
+%     ProcData.data.GFP.P_NE                   % GRAB NE ΔF/F
+%     ProcData.data.GFP.P_ACh                  % GRAB ACh ΔF/F
+%     ProcData.data.CBV.P_NE                   % CBV aligned to NE site
+%     ProcData.data.CBV.P_ACh                  % CBV aligned to ACh site
+%
+%     ProcData.data.stimulations.LPadSol       % L paw stim times (s)   (optional)
+%     ProcData.data.stimulations.RPadSol       % R paw stim times (s)   (optional)
+%     ProcData.data.stimulations.AudSol        % auditory stim (s)      (optional)
+%     ProcData.data.stimulations.OptoStim      % opto stim (s)          (optional*)
+%
+%     ProcData.data.cortical_LH.corticalSignal % raw ECoG (LH)
+%
+%     ProcData.sleep.logicals.Manual.awakeLogical  % logical vector
+%     ProcData.sleep.logicals.Manual.nremLogical   % logical vector
+%     ProcData.sleep.logicals.Manual.remLogical    % logical vector
+%
+%     *Note: The current code accesses OptoStim unconditionally; provide an
+%           empty vector if not used to avoid errors.
+%
+%   SIGNAL PROCESSING (key steps)
+%     • Filters (4th-order Butterworth, filtfilt):
+%         – 10 Hz low-pass: whisker angle, pupil, force
+%         – 1  Hz low-pass: NE/ACh GFP, NE/ACh CBV
+%     • ECoG trace: medfilt1(...,3) for light denoising
+%     • Spectrogram: Semilog_ImageSC(T,F,SpecData.cortical_LH.normS*100,'y'),
+%       caxis/clim fixed to [-100, +100] (ΔP/P %)
+%     • Sleep state markers (Awake/NREM/REM) are scattered every 5 s at a
+%       fixed amplitude relative to the NE trace.
+%
+%   FIGURE/AXES BEHAVIOR
+%     • All x-axes are linked; x-limits set to [0, trialDuration_sec].
+%     • Legends added where helpful; tick labels removed on upper panels.
+%     • Manual position tweaks expand each subplot to use more screen space.
+%
+%   DEPENDENCIES (on path)
+%     GetFileInfo_FP         % derives animalID, fileDate, fileID
+%     ConvertDate_FP         % date helper (used to build strDay)
+%     colors(name)           % string-to-RGB color utility
+%     Semilog_ImageSC        % spectrogram plotting helper
+%
+%   SAVING
+%     If saveFigs == 'y', creates (if needed):
+%       ../Figures/Single Trial Figures/
+%     and saves:
+%       <animalID>_<fileID>_SleepScore.fig
+%       <animalID>_<fileID>_SleepScore.tiff
+%
+%   EXAMPLES
+%     % Quick view without saving
+%     Generate_Sleep_Figures('Mouse01_2024-07-10_01_ProcData.mat','n');
+%
+%     % Save outputs for the trial
+%     [fh,ax1,ax2,ax3,ax4,ax5,ax7] = ...
+%         Generate_Sleep_Figures('Mouse01_2024-07-10_01_ProcData.mat','y');
+%     xlim(ax1,[0 600]);   % zoom first 10 min (propagates to linked axes)
+%
+%   TROUBLESHOOTING
+%     • “Undefined function or variable 'SpecData'”:
+%         The spectrogram file [animalID '_' fileID '_SpecDataA.mat'] is
+%         missing or lacks SpecData.cortical_LH.* fields.
+%     • “Reference to non-existent field 'OptoStim'”:
+%         Provide ProcData.data.stimulations.OptoStim = [] when not used, or
+%         guard this field in the code.
+%     • Plots look flat or clipped:
+%         Confirm dsFs and trialDuration_sec are correct and that GFP/CBV
+%         are properly scaled ΔF/F (fraction or % consistently).
 
 %% load file and gather information
 load(procDataFileID)
@@ -185,8 +298,12 @@ s1 = scatter(SleepDummy',AwakeYvals,'v','MarkerFaceColor','k','MarkerEdgeColor',
 hold on
 s2 = scatter(SleepDummy',NREMYvals,'v','MarkerFaceColor','b','MarkerEdgeColor','b');
 s3 = scatter(SleepDummy',REMYvals,'v','MarkerFaceColor','r','MarkerEdgeColor','r');
-p8 = plot((1:length(filtNE_GFP))/ProcData.notes.dsFs,filtNE_GFP,'color',colors('vegas gold'),'LineWidth',1);
 p9 = plot((1:length(filtNE_CBV))/ProcData.notes.dsFs,filtNE_CBV,'color','red','LineWidth',1);
+
+
+yyaxis right
+p8 = plot((1:length(filtNE_GFP))/ProcData.notes.dsFs,filtNE_GFP,'color',colors('vegas gold'),'LineWidth',1);
+
 
 ylabel('\Delta F/F (%)')
 legend([s1,s2,s3,p8,p9],'Awake','NREM','REM','GRAB NE','CBV')
@@ -199,17 +316,18 @@ set(gca,'box','off')
 axis tight
 %% ACh
 ax5 = subplot(7,1,5);
+p18 = plot((1:length(filtACh_CBV))/ProcData.notes.dsFs,filtACh_CBV,'color',colors('dark candy apple red'),'LineWidth',1);
 
-plot((1:length(filtACh_GFP))/ProcData.notes.dsFs,filtACh_GFP,'color',colors('vegas gold'),'LineWidth',1);
 ylabel('\Delta F/F (%) ACh')
 hold on
 
 % CBV 
 yyaxis right
-p18 = plot((1:length(filtACh_CBV))/ProcData.notes.dsFs,filtACh_CBV,'color',colors('dark candy apple red'),'LineWidth',1);
+p17 = plot((1:length(filtACh_GFP))/ProcData.notes.dsFs,filtACh_GFP,'color',colors('vegas gold'),'LineWidth',1);
+
 ylabel('\Delta F/F (%) CBV')
 
-legend('GRAB ACh','Blood Volume')
+legend([p17,p18],'GRAB ACh','Blood Volume')
 xlim([0,ProcData.notes.trialDuration_sec])
 
 set(gca,'TickLength',[0,0])
@@ -303,7 +421,7 @@ set(ax7,'position',ax7Pos);
         if ~exist(dirpath,'dir')
             mkdir(dirpath);
         end
-        savefig(figHandle,[dirpath animalID '_' fileID '_SleepScore']);
+        % savefig(figHandle,[dirpath animalID '_' fileID '_SleepScore']);
         saveas(figHandle,[dirpath animalID '_' fileID '_SleepScore'],'tiff')
     end
     close all

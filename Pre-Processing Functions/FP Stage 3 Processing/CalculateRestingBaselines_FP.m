@@ -100,6 +100,6 @@ RestingBaselines.setDuration.baselineFileInfo.fileIDs = finalFileIDs;
 RestingBaselines.setDuration.baselineFileInfo.eventTimes = finalFileEventTimes;
 RestingBaselines.setDuration.baselineFileInfo.durations = finalFileDurations;
 RestingBaselines.setDuration.targetMinutes = targetMinutes;
-save([animal '_RestingBaselines.mat'],'RestingBaselines');
+% save([animal '_RestingBaselines.mat'],'RestingBaselines');
 
 end

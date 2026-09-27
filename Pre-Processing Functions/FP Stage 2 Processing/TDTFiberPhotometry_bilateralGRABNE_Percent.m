@@ -108,7 +108,7 @@ function TDTFiberPhotometry_bilateralGRABNE_Percent(filepath,rawDataFilespath,ti
 
         CBVCorrectionSavePath = [Params.savepath 'CBVCorrectionParameters_SlowFast.mat'];
 
-        if  AnimalID == "NEACh000" %AnimalID == "NEACh015" || AnimalID == "NEAChM002" || AnimalID == "NEAChM003" %|| AnimalID == "NEACh014" || || AnimalID == "NEACh016"
+        if  AnimalID == "NEACh090" %AnimalID == "NEACh015" || AnimalID == "NEAChM002" || AnimalID == "NEAChM003" %|| AnimalID == "NEACh014" || || AnimalID == "NEACh016"
             % if ~(exist(CBVCorrectionSavePath,'file') == 2)
                 % ---- TRAIN + SAVE FACTORS ----
                 HemoParams = struct();

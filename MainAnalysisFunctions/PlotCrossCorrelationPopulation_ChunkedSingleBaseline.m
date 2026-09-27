@@ -117,13 +117,17 @@ end
 cbvPairs   = {'NE_vs_CBV','ACh_vs_CBV','Pupil_vs_CBV'};
 pupilPairs = {'NE_vs_Pupil','ACh_vs_Pupil'};
 
+% Pairs allowed in the pupil-related STATS figure
+statsPupilAllowedPairs = {'NE_vs_Pupil','ACh_vs_Pupil','Pupil_vs_CBV'};
+
 % Stats/bar-plot pair selections
 statsCBVPairs   = normalize_pair_list(opt.statsCBVPairs);
 statsPupilPairs = normalize_pair_list(opt.statsPupilPairs);
 
 % Keep only valid pairs
 statsCBVPairs   = intersect(cbvPairs, statsCBVPairs, 'stable');
-statsPupilPairs = intersect(pupilPairs, statsPupilPairs, 'stable');
+% statsPupilPairs = intersect(pupilPairs, statsPupilPairs, 'stable');
+statsPupilPairs = intersect(statsPupilAllowedPairs, statsPupilPairs, 'stable');
 
 PopulationSummary = struct();
 PopulationSummary.states = stateNames;

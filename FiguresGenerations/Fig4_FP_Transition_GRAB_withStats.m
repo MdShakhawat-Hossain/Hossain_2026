@@ -606,13 +606,42 @@ if isfield(cfg,'runPrePostStats') && cfg.runPrePostStats
 
     for tt = 1:numel(allTransitions)
         tr = allTransitions{tt};
+    
         fprintf('\n%s\n', tr);
         fprintf('------------------------------------------------------------\n');
-        for sigName = {'NE','CBV'} % sigName = {'NE','ACh','CBV'}
+    
+        % Use the signals that were actually calculated
+        switch lower(char(gfpMode))
+            case 'ne'
+                reportSignals = {'NE','CBV'};
+    
+            case 'ach'
+                reportSignals = {'ACh','CBV'};
+    
+            otherwise
+                reportSignals = {'NE','ACh','CBV'};
+        end
+    
+        for sigName = reportSignals
             sg = sigName{1};
+    
+            % Safety check
+            if ~isfield(TransitionPrePostStats.transitions.(tr), sg)
+                continue
+            end
+    
             S = TransitionPrePostStats.transitions.(tr).(sg);
+    
             fprintf('%-4s | n=%2d | pre=% .5f | post=% .5f | diff=% .5f | t(%g)=% .4f | p=% .4g | pFDR=% .4g\n', ...
-                sg, S.nAnimals, S.meanPre, S.meanPost, S.meanDiff, S.df, S.tstat, S.p_raw, S.p_fdr);
+                sg, ...
+                S.nAnimals, ...
+                S.meanPre, ...
+                S.meanPost, ...
+                S.meanDiff, ...
+                S.df, ...
+                S.tstat, ...
+                S.p_raw, ...
+                S.p_fdr);
         end
     end
     fprintf('============================================================\n\n');
@@ -665,7 +694,7 @@ end
 
 %% -------- Figures --------
 cbvColor   = [0.6350 0.0780 0.1840];
-neColor    = [0.53 0.30 0.62];%[0.4660 0.6740 0.1880];%
+neColor    = [0.4660 0.6740 0.1880];%[0.53 0.30 0.62];%
 achColor   = [0 0.4470 0.7410];
 pupilColor = [0.15 0.15 0.15];
 
@@ -802,7 +831,7 @@ if ~isempty(figGFP_Pupil) && isgraphics(figGFP_Pupil), close(figGFP_Pupil); end
     barOffset = 0.28;
 
     % signal colors
-    neColor  = [0.53 0.30 0.62]; %[0.4660 0.6740 0.1880];%
+    neColor  = [0.4660 0.6740 0.1880];%[0.53 0.30 0.62]; %
     achColor = [0      0.4470 0.7410];
     cbvColor = [0.6350 0.0780 0.1840];
 
@@ -960,15 +989,54 @@ if ~isempty(figGFP_Pupil) && isgraphics(figGFP_Pupil), close(figGFP_Pupil); end
             S_ACh.meanPre - S_ACh.semPre; S_ACh.meanPost - S_ACh.semPost]);
     end
 
-    if showNE && showACh
-        ylabel(ax,'NE / ACh \DeltaF/F (%)');
-    elseif showNE
-        ylabel(ax,'NE \DeltaF/F (%)');
-    elseif showACh
-        ylabel(ax,'ACh \DeltaF/F (%)');
-    else
-        ylabel(ax,'GFP \DeltaF/F (%)');
+    % ============================================================
+    % Automatically determine GFP y-axis label from cfg.labels
+    % Uses only the first word and removes duplicate names
+    % ============================================================
+
+    gfpLabelParts = {};
+
+    % NE-side GFP label
+    if showNE
+        if isfield(cfg,'labels') && isfield(cfg.labels,'NE') && ~isempty(cfg.labels.NE)
+            thisLabel = char(cfg.labels.NE);
+        else
+            thisLabel = 'NE';
+        end
+
+        firstWord = regexp(strtrim(thisLabel), '^\S+', 'match', 'once');
+
+        if ~isempty(firstWord)
+            gfpLabelParts{end+1} = firstWord;
+        end
     end
+
+    % ACh-side GFP label
+    if showACh
+        if isfield(cfg,'labels') && isfield(cfg.labels,'ACh') && ~isempty(cfg.labels.ACh)
+            thisLabel = char(cfg.labels.ACh);
+        else
+            thisLabel = 'ACh';
+        end
+
+        firstWord = regexp(strtrim(thisLabel), '^\S+', 'match', 'once');
+
+        if ~isempty(firstWord)
+            gfpLabelParts{end+1} = firstWord;
+        end
+    end
+
+    % Remove duplicates while preserving order
+    gfpLabelParts = unique(gfpLabelParts, 'stable');
+
+    % Build final label
+    if isempty(gfpLabelParts)
+        gfpAxisLabel = 'GFP';
+    else
+        gfpAxisLabel = strjoin(gfpLabelParts, ' / ');
+    end
+
+    ylabel(ax, [gfpAxisLabel ' \DeltaF/F (%)']);
 
     % ============================================================
     % RIGHT AXIS: CBV

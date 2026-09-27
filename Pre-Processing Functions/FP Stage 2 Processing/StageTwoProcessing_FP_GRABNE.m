@@ -95,7 +95,7 @@ codeVersion = input('Do you want to run the fiber photometry analysis from start
 
 %% Block Purpose: [2] Process the Deeplabcut tracked pupil diameter from CSV files
 disp('Analyzing Block [2] processing DLC tracked pupil diameter.'); disp(' ')
-Pupil_Processing_DLC(animalID,false); % true or false. whether or not to redo the pupil processing
+Pupil_Processing_DLC(animalID,true); % true or false. whether or not to redo the pupil processing
 
 %% BLOCK PURPOSE: [3] Correct the offset between the MScan and LabVIEW acquisiton.
 disp('Analyzing Block [3] Correcting LabVIEW time offset.'); disp(' ')

@@ -4,10 +4,10 @@ clear
 clc; close all;
 
 %% Animal IDs
-% FP_animalIDs = {'NEACh009','NEACh010','NEACh011','NEAChGi001','NEAChGi002','NEAChChR2002'};
+FP_animalIDs = {'NEACh009','NEACh010','NEACh011','NEAChGi001','NEAChGi002','NEAChChR2002'};
 % FP_animalIDs = {'NEACh061','NEACh065','NEACh066','NEACh067','NEACh077','NEACh079'};
 %{'NEACh009','NEACh011','NEAChGi001','NEAChChR2002','NEACh007'}; 
-FP_animalIDs = {'NEACh080','NEACh081','NEACh083','NEACh084'};
+% FP_animalIDs = {'NEACh015','NEACh088','NEACh089','NEACh090'};
 % FP_animalIDs = {'NEAChGi002'};%{'NEACh080','NEACh081'}; % {'NEACh061','NEACh065','NEACh066','NEACh067','NEACh076','NEACh077','NEACh078','NEACh079'};
 % FP_animalIDs ={'NEACh061','NEACh065','NEACh066','NEACh067','NEACh076','NEACh077','NEACh078','NEACh079'};
 %% make sure the code repository and data are present in the current directory
@@ -27,7 +27,8 @@ end
 % addpath(genpath(rootFolder))
 
 %% run the data analysis. The progress bars will show the analysis progress
-rerunAnalysis = 'y';
+rerunAnalysis = ['y' ...
+    ''];
 saveFigs = 'y';
 if exist('AnalysisResults.mat','file') ~= 2 || strcmp(rerunAnalysis,'y') == true
     [AnalysisResults] = AnalyzeData_SingleBaseline(rootFolder,FP_animalIDs);
@@ -39,7 +40,7 @@ end
 
 %% main figure panels
 
-
+%{
 
 % plot the stats
 % 'mean' or 'p2p','mean','median','std'
@@ -68,7 +69,7 @@ Fig_EventFeatures_Bars_Stim_Normalized(rootFolder,'y',filesep,AnalysisResults,FP
 %}
 
 %% plot the sleep transitions
-
+%{
 cfg = struct();
 cfg.useMedianFilterCBV   = true;
 cfg.useMedianFilterGFP   = true;
@@ -103,30 +104,30 @@ cfg.plotACh = true;
 % ===================== Per-transition yyaxis limits =====================
 cfg.ylims = struct();
 
-cfg.ylims.AWAKEtoNREM.left  = [-0.2 0.4];
-cfg.ylims.AWAKEtoNREM.right = [-3 2];
-
-cfg.ylims.NREMtoAWAKE.left  = [-0.2 0.4];
-cfg.ylims.NREMtoAWAKE.right = [-3 2];
-
-cfg.ylims.NREMtoREM.left    = [0 1.4];
-cfg.ylims.NREMtoREM.right   = [-8 2];
-
-cfg.ylims.REMtoAWAKE.left   = [0 1.4];
-cfg.ylims.REMtoAWAKE.right  = [-8 2];
-
-
-% cfg.ylims.AWAKEtoNREM.left  = [-0.25 0.5];
-% cfg.ylims.AWAKEtoNREM.right = [-3 3];
+% cfg.ylims.AWAKEtoNREM.left  = [-0.2 0.4];
+% cfg.ylims.AWAKEtoNREM.right = [-3 2];
 % 
-% cfg.ylims.NREMtoAWAKE.left  = [-0.25 0.5];
-% cfg.ylims.NREMtoAWAKE.right = [-3 3];
+% cfg.ylims.NREMtoAWAKE.left  = [-0.2 0.4];
+% cfg.ylims.NREMtoAWAKE.right = [-3 2];
 % 
-% cfg.ylims.NREMtoREM.left    = [-0.25 .7];
-% cfg.ylims.NREMtoREM.right   = [-3 5];
+% cfg.ylims.NREMtoREM.left    = [0 1.4];
+% cfg.ylims.NREMtoREM.right   = [-8 2];
 % 
-% cfg.ylims.REMtoAWAKE.left   = [-0.25 .7];
-% cfg.ylims.REMtoAWAKE.right  = [-3 5];
+% cfg.ylims.REMtoAWAKE.left   = [0 1.4];
+% cfg.ylims.REMtoAWAKE.right  = [-8 2];
+
+
+cfg.ylims.AWAKEtoNREM.left  = [-0.25 0.5];
+cfg.ylims.AWAKEtoNREM.right = [-3 3];
+
+cfg.ylims.NREMtoAWAKE.left  = [-0.25 0.5];
+cfg.ylims.NREMtoAWAKE.right = [-3 3];
+
+cfg.ylims.NREMtoREM.left    = [-0.25 .7];
+cfg.ylims.NREMtoREM.right   = [-3 5];
+
+cfg.ylims.REMtoAWAKE.left   = [-0.25 .7];
+cfg.ylims.REMtoAWAKE.right  = [-3 5];
 
 % ===================== OPTIONAL: CBV vs Pupil limits =====================
 cfg.ylims_CBV_Pupil = struct();
@@ -231,7 +232,7 @@ for aa = 1:length(FP_animalIDs)
 end
 %}
 %% Block [1] Analyze the arousal-state probability of trial duration and resting events
-runFromStart = 'y';
+runFromStart = 'n';
 for aa = 1:length(FP_animalIDs)
     if isfield(AnalysisResults,(FP_animalIDs{1,aa})) == false || ...
        isfield(AnalysisResults.(FP_animalIDs{1,aa}),'SleepProbability') == false || ...
@@ -242,7 +243,7 @@ for aa = 1:length(FP_animalIDs)
 end
 
 %% Block [2] Analyze the arousal-state distribution of different behavioral measurements
-runFromStart = 'y';
+runFromStart = 'n';
 for bb = 1:length(FP_animalIDs)
     if isfield(AnalysisResults,(FP_animalIDs{1,bb})) == false || ...
        isfield(AnalysisResults.(FP_animalIDs{1,bb}),'BehaviorDistributions') == false || ...
@@ -253,7 +254,7 @@ for bb = 1:length(FP_animalIDs)
 end
 
 %% Block [3] Analyze the transitions between different arousal-states using single baseline
-runFromStart = 'y';
+runFromStart = 'n';
 for dd = 1:length(FP_animalIDs)
     if isfield(AnalysisResults,(FP_animalIDs{1,dd})) == false || ...
        isfield(AnalysisResults.(FP_animalIDs{1,dd}),'Transitions') == false || ...
@@ -265,6 +266,7 @@ for dd = 1:length(FP_animalIDs)
 end
 
 %% Block [4] extract features during arousal and events using single baseline
+%{
 cfg = struct();
 
 % STIM
@@ -315,12 +317,13 @@ for ff = 1:numel(FP_animalIDs)
     end
     multiWaitbar('Analyzing arousal state transition triggered mean','Value', ff/numel(FP_animalIDs));
 end
+%}
 %% Block [5] Trial-by-trial Pearson correlation between GFP and CBV
 % runTypes', {'stim','optoStim','whisk','movement','sleepTransitions'}
-% 
+
 % PearsonCorrelationResults = AnalyzePearsonCorrelationByTrials_SingleBaseline( ...
 %     rootFolder, FP_animalIDs, ...
-%     'runTypes', {'stim','optoStim','sleepTransitions'}, ...
+%     'runTypes', {'stim','sleepTransitions'}, ...
 %     'hemiMode', 'ne', ...
 %     'stimMode', 'contra', ...
 %     'optoMode', 'awake', ...
@@ -345,7 +348,7 @@ end
 %     'corrType','spearman', ...
 %     'barHemis', {'ne'}, ...
 %     'saveFigs',true);
-% 
+
 % W = struct();
 % 
 % % short whisk: 0.5 to 2 s
@@ -372,7 +375,8 @@ end
 %     'whiskWindows', W, ...
 %     'barHemis', {'ne'});
 %% Block [6] Analyze the cross-correlation between neuromodulators and hemodynamics
-runFromStart = 'y';
+
+runFromStart = 'n';
 resultsFile = fullfile(rootFolder,'CrossCorrelation_ChunkedSingleBaseline', ...
     'CrossCorrResults_ChunkedSingleBaseline.mat');
 
@@ -404,7 +408,7 @@ PlotCrossCorrelationPopulation_ChunkedSingleBaseline(rootFolder, FP_animalIDs, C
                                                     'saveFigs', true, ...
                                                     'useCaMKIIaLabels', false, ...
                                                     'splitStates', true, ...
-                                                    'splitStatsBars', true, ...
+                                                    'splitStatsBars', false, ...
                                                     'showError', true, ...
                                                     'errorType', 'sem', ...
                                                     'smoothErrorWindowSec', 2.0, ...
@@ -414,10 +418,10 @@ PlotCrossCorrelationPopulation_ChunkedSingleBaseline(rootFolder, FP_animalIDs, C
                                                     'peakSearchMode', 'pairspecific', ...
                                                     'cbvPeakWindowSec', [-5 5], ...
                                                     'pupilPeakWindowSec', [-5 5], ...
-                                                    'statsCBVPairs', {'NE_vs_CBV'}, ...
-                                                    'statsPupilPairs', {}, ...
+                                                    'statsCBVPairs', {'NE_vs_CBV','ACh_vs_CBV','Pupil_vs_CBV'}, ...
+                                                    'statsPupilPairs',  {'NE_vs_Pupil'}, ...
                                                     'plotStatsCBV', true, ...
-                                                    'plotStatsPupil', false, ...
+                                                    'plotStatsPupil', true, ...
                                                     'traceYLimMode', 'perPair', ...
                                                     'statsBarYLimMode', 'global', ...
                                                     'showStatsStars', true, ...
@@ -454,7 +458,11 @@ PlotCrossCorrelationPopulation_ChunkedSingleBaseline(rootFolder, FP_animalIDs, C
 %     'saveTables', true); % signalMode = NE, signalMode = ACh signalMode = both
 
 close all
+
+%}
 %% Block [7] Analyze the spectral coherence between neuromodulators and hemodynamics
+
+%{
 runFromStart = 'y';
 doForceRecalc = strcmpi(runFromStart,'y');
 
@@ -547,6 +555,8 @@ close all
 %     rootFolder, FP_animalIDs, SpectralResults, ...
 %     'psdSignalsToPlot', {'CBV_NE'}, ...
 %     'saveFigs', true);
+
+%}
 %% fin.
 disp('Loading analysis results and generating figures...'); disp(' ')
 end

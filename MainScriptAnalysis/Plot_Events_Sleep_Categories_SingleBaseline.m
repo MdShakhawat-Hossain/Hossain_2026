@@ -236,10 +236,12 @@ switch whichCat
         miceCBV_ACh = resolveMiceByType(cfg, animalIDs, fieldnames(R), 'CBV_ACh');
         miceGFP_NE  = resolveMiceByType(cfg, animalIDs, fieldnames(R), 'GFP_NE');
         miceGFP_ACh = resolveMiceByType(cfg, animalIDs, fieldnames(R), 'GFP_ACh');
+        % Save stimulus-aligned pupil when present in the original event results.
+        micePupil   = resolveMiceByType(cfg, animalIDs, fieldnames(R), 'Pupil');
         miceForTitle = unique([miceCBV_NE(:); miceCBV_ACh(:); miceGFP_NE(:); miceGFP_ACh(:)]);
         if isempty(miceForTitle), miceForTitle = miceBase; end
 
-        D = buildStim_IpsiContra_nested_separate(R, miceCBV_ACh, miceCBV_NE, miceGFP_NE, miceGFP_ACh, sleepCat);
+        D = buildStim_IpsiContra_nested_separate(R, miceCBV_ACh, miceCBV_NE, miceGFP_NE, miceGFP_ACh, micePupil, sleepCat);
 
         if savePopMeanCI
             PopEventStats = struct();
@@ -344,6 +346,7 @@ switch whichCat
         miceCBV_ACh = resolveMiceByType(cfg, animalIDs, fieldnames(R), 'CBV_ACh');
         miceGFP_NE  = resolveMiceByType(cfg, animalIDs, fieldnames(R), 'GFP_NE');
         miceGFP_ACh = resolveMiceByType(cfg, animalIDs, fieldnames(R), 'GFP_ACh');
+        micePupil   = resolveMiceByType(cfg, animalIDs, fieldnames(R), 'Pupil');
         miceForTitle = unique([miceCBV_NE(:); miceCBV_ACh(:); miceGFP_NE(:); miceGFP_ACh(:)]);
         if isempty(miceForTitle), miceForTitle = miceBase; end
 
@@ -354,9 +357,9 @@ switch whichCat
         sg_2to5 = findBestSubgroup(subgroups, ["2_to_5","2to5","2_5"],                     ["0p5_to_2","5_to_Inf"]);
         sg_gt5  = findBestSubgroup(subgroups, ["5_to_Inf","gt5","over5","5_to_inf"],       ["0p5_to_2","2_to_5"]);
 
-        P1 = pullSubgroupToPanel_separate(R, miceCBV_NE, miceCBV_ACh, miceGFP_NE, miceGFP_ACh, sg_0to2, sleepCat);
-        P2 = pullSubgroupToPanel_separate(R, miceCBV_NE, miceCBV_ACh, miceGFP_NE, miceGFP_ACh, sg_2to5, sleepCat);
-        P3 = pullSubgroupToPanel_separate(R, miceCBV_NE, miceCBV_ACh, miceGFP_NE, miceGFP_ACh, sg_gt5,  sleepCat);
+        P1 = pullSubgroupToPanel_separate(R, miceCBV_NE, miceCBV_ACh, miceGFP_NE, miceGFP_ACh, micePupil, sg_0to2, sleepCat);
+        P2 = pullSubgroupToPanel_separate(R, miceCBV_NE, miceCBV_ACh, miceGFP_NE, miceGFP_ACh, micePupil, sg_2to5, sleepCat);
+        P3 = pullSubgroupToPanel_separate(R, miceCBV_NE, miceCBV_ACh, miceGFP_NE, miceGFP_ACh, micePupil, sg_gt5,  sleepCat);
 
         if savePopMeanCI
             PopEventStats = struct();
@@ -447,6 +450,7 @@ switch whichCat
         miceCBV_ACh = resolveMiceByType(cfg, animalIDs, fieldnames(R), 'CBV_ACh');
         miceGFP_NE  = resolveMiceByType(cfg, animalIDs, fieldnames(R), 'GFP_NE');
         miceGFP_ACh = resolveMiceByType(cfg, animalIDs, fieldnames(R), 'GFP_ACh');
+        micePupil   = resolveMiceByType(cfg, animalIDs, fieldnames(R), 'Pupil');
         miceForTitle = unique([miceCBV_NE(:); miceCBV_ACh(:); miceGFP_NE(:); miceGFP_ACh(:)]);
         if isempty(miceForTitle), miceForTitle = miceBase; end
 
@@ -457,9 +461,9 @@ switch whichCat
         sg_2to5  = findBestSubgroup(subgroups, ["2p5_to_5","2.5_to_5","2p5","2_5"],       ["5_to_10","10_to_Inf"]);
         sg_5to10 = findBestSubgroup(subgroups, ["5_to_10","5to10","5_10"],                 ["2p5_to_5","10_to_Inf"]);
 
-        P1 = pullSubgroupToPanel_separate(R, miceCBV_NE, miceCBV_ACh, miceGFP_NE, miceGFP_ACh, sg_gt10,  sleepCat);
-        P2 = pullSubgroupToPanel_separate(R, miceCBV_NE, miceCBV_ACh, miceGFP_NE, miceGFP_ACh, sg_2to5,  sleepCat);
-        P3 = pullSubgroupToPanel_separate(R, miceCBV_NE, miceCBV_ACh, miceGFP_NE, miceGFP_ACh, sg_5to10, sleepCat);
+        P1 = pullSubgroupToPanel_separate(R, miceCBV_NE, miceCBV_ACh, miceGFP_NE, miceGFP_ACh, micePupil, sg_gt10,  sleepCat);
+        P2 = pullSubgroupToPanel_separate(R, miceCBV_NE, miceCBV_ACh, miceGFP_NE, miceGFP_ACh, micePupil, sg_2to5,  sleepCat);
+        P3 = pullSubgroupToPanel_separate(R, miceCBV_NE, miceCBV_ACh, miceGFP_NE, miceGFP_ACh, micePupil, sg_5to10, sleepCat);
 
         if savePopMeanCI
             PopEventStats = struct();
@@ -1308,7 +1312,7 @@ end
 %% =====================================================================
 %                         STIM HELPERS (SEPARATE GROUPS)
 % =====================================================================
-function D = buildStim_IpsiContra_nested_separate(R, miceCBV_ACh, miceCBV_NE, miceGFP_NE, miceGFP_ACh, catName)
+function D = buildStim_IpsiContra_nested_separate(R, miceCBV_ACh, miceCBV_NE, miceGFP_NE, miceGFP_ACh, micePupil, catName)
 D.Ipsi     = struct('CBV_ACh',[],'CBV_NE',[],'NE',[],'ACh',[],'Pupil',[]);
 D.Contra   = D.Ipsi;
 D.Auditory = D.Ipsi;
@@ -1387,6 +1391,47 @@ for i = 1:numel(miceGFP_ACh)
         D.Auditory.ACh = [D.Auditory.ACh; ACh_a];
     end
 end
+
+% ---- Pupil, aligned to ipsi/contra/auditory stimulus conditions ----
+% Missing pupil data are left empty; NE/ACh/CBV processing is unaffected.
+for i = 1:numel(micePupil)
+    id = micePupil{i};
+    if ~isfield(R,id), continue; end
+    if isfield(R.(id),'RPadSol')
+        tmp = pullPupilStimCategory(R.(id).RPadSol,catName);
+        D.Ipsi.Pupil = stackIfAny(D.Ipsi.Pupil,tmp);
+    end
+    if isfield(R.(id),'LPadSol')
+        tmp = pullPupilStimCategory(R.(id).LPadSol,catName);
+        D.Contra.Pupil = stackIfAny(D.Contra.Pupil,tmp);
+    end
+    if isfield(R.(id),'AudSol')
+        tmp = pullPupilStimCategory(R.(id).AudSol,catName);
+        D.Auditory.Pupil = stackIfAny(D.Auditory.Pupil,tmp);
+    end
+end
+end
+
+% Pupil extraction uses the same category fallback rules as pullSolCategory.
+function Pupil = pullPupilStimCategory(Ssol,catName)
+Pupil = [];
+if ~isstruct(Ssol), return; end
+SS = [];
+if isfield(Ssol,catName)
+    SS = Ssol.(catName);
+elseif isfield(Ssol,'All')
+    SS = Ssol.All;
+else
+    fns = fieldnames(Ssol);
+    for k=1:numel(fns)
+        if isstruct(Ssol.(fns{k}))
+            SS = Ssol.(fns{k});
+            break;
+        end
+    end
+end
+if isempty(SS) || ~isstruct(SS), return; end
+Pupil = getMatrixAnyPupil(SS);
 end
 
 function [CBV_ACh, CBV_NE, NEraw, AChraw] = pullSolCategory(Ssol, catName)
@@ -1418,14 +1463,15 @@ end
 %% =====================================================================
 %                         WHISK/MOVE: pull subgroup + category (SEPARATE)
 % =====================================================================
-function P = pullSubgroupToPanel_separate(R, miceCBV_NE, miceCBV_ACh, miceGFP_NE, miceGFP_ACh, subgroupName, catName)
+function P = pullSubgroupToPanel_separate(R, miceCBV_NE, miceCBV_ACh, miceGFP_NE, miceGFP_ACh, micePupil, subgroupName, catName)
 P = struct('CBV_ACh',[],'CBV_NE',[],'NE',[],'ACh',[],'Pupil',[]);
 if subgroupName == "", return; end
-[CBV_NEraw, CBV_AChraw, NEraw, AChraw, ~] = collectGenericNestedByCategory_separateGroups(R, miceCBV_NE, miceCBV_ACh, miceGFP_NE, miceGFP_ACh, {}, char(subgroupName), catName);
+[CBV_NEraw, CBV_AChraw, NEraw, AChraw, Pupilraw] = collectGenericNestedByCategory_separateGroups(R, miceCBV_NE, miceCBV_ACh, miceGFP_NE, miceGFP_ACh, micePupil, char(subgroupName), catName);
 P.CBV_ACh = CBV_AChraw;
 P.CBV_NE  = CBV_NEraw;
 P.NE      = NEraw;
 P.ACh     = AChraw;
+P.Pupil   = Pupilraw;
 end
 
 function [CBV_NEraw, CBV_AChraw, NEraw, AChraw, Pupilraw] = collectGenericNestedByCategory_separateGroups(R, miceCBV_NE, miceCBV_ACh, miceGFP_NE, miceGFP_ACh, micePupil, subgroup, catName)

@@ -1,6 +1,8 @@
 function [figCBV, figPupil, PopulationSummary, PeakTable, StatsSummary, StatFigs] = PlotCrossCorrelationPopulation_ChunkedSingleBaseline(rootFolder, FP_animalIDs, CrossCorrResults, varargin)
 % PlotCrossCorrelationPopulation_ChunkedSingleBaseline
 % -------------------------------------------------------------------------
+% PDF export: fixed US Letter portrait (8.5 x 11 inches), with figures centered
+% at their native 7.2-inch width and no export-time scaling.
 % Population cross-correlation plots + per-animal peak summary statistics
 %
 % UPDATED:
@@ -80,7 +82,7 @@ addParameter(p, 'statsBarYLimMode', 'global', @(s)ischar(s) || isstring(s));
 
 % Significance stars on stats bar plots
 addParameter(p, 'showStatsStars', true, @(x)islogical(x) || isnumeric(x));
-addParameter(p, 'statsStarFontSize', 20, @(x)isnumeric(x) && isscalar(x));
+addParameter(p, 'statsStarFontSize', 14, @(x)isnumeric(x) && isscalar(x));
 addParameter(p, 'statsStarUseFDR', true, @(x)islogical(x) || isnumeric(x));
 addParameter(p, 'statsStarAlpha', 0.05, @(x)isnumeric(x) && isscalar(x));
 
@@ -259,9 +261,10 @@ for gg = 1:numel(activeGroups)
 
     figCBV(gg) = figure( ...
         'Name', ['Population_CrossCorrelation_CBVRelated_' groupName], ...
-        'NumberTitle', 'off', 'Color', 'w');
+        'NumberTitle', 'off', 'Color', 'w', ...
+        'Units', 'inches', 'Position', [1 1 7.2 5.0]);
 
-    tlo1 = tiledlayout(figCBV(gg), 2, 2, 'Padding', 'compact', 'TileSpacing', 'compact');
+    tlo1 = tiledlayout(figCBV(gg), 1, 3, 'Padding', 'loose', 'TileSpacing', 'compact');
 
     legendHandles = gobjects(0);
     legendText = {};
@@ -371,12 +374,12 @@ for gg = 1:numel(activeGroups)
         end
     end
 
-    axLeg = nexttile(tlo1, 4);
-    axis(axLeg, 'off');
     if ~isempty(legendHandles)
-        legend(axLeg, legendHandles, legendText, ...
-            'Location', 'northwest', 'Box', 'off', ...
-            'FontName', opt.fontName, 'FontSize', opt.fontSize);
+        lgd = legend(legendHandles, legendText, ...
+            'Orientation', 'horizontal', 'Box', 'off', ...
+            'FontName', opt.fontName, 'FontSize', 11, ...
+            'Interpreter', 'none');
+        lgd.Layout.Tile = 'south';
     end
 end
 
@@ -389,9 +392,10 @@ for gg = 1:numel(activeGroups)
 
     figPupil(gg) = figure( ...
         'Name', ['Population_CrossCorrelation_PupilRelated_' groupName], ...
-        'NumberTitle', 'off', 'Color', 'w');
+        'NumberTitle', 'off', 'Color', 'w', ...
+        'Units', 'inches', 'Position', [1 1 7.2 5.0]);
 
-    tlo2 = tiledlayout(figPupil(gg), 2, 2, 'Padding', 'compact', 'TileSpacing', 'compact');
+    tlo2 = tiledlayout(figPupil(gg), 1, 3, 'Padding', 'loose', 'TileSpacing', 'compact');
 
     legendHandles = gobjects(0);
     legendText = {};
@@ -500,15 +504,12 @@ for gg = 1:numel(activeGroups)
         end
     end
 
-    axEmpty = nexttile(tlo2, 3); %#ok<NASGU>
-    axis off
-
-    axLeg = nexttile(tlo2, 4);
-    axis(axLeg, 'off');
     if ~isempty(legendHandles)
-        legend(axLeg, legendHandles, legendText, ...
-            'Location', 'northwest', 'Box', 'off', ...
-            'FontName', opt.fontName, 'FontSize', opt.fontSize);
+        lgd = legend(legendHandles, legendText, ...
+            'Orientation', 'horizontal', 'Box', 'off', ...
+            'FontName', opt.fontName, 'FontSize', 11, ...
+            'Interpreter', 'none');
+        lgd.Layout.Tile = 'south';
     end
 end
 
@@ -654,20 +655,35 @@ if logical(opt.saveFigs)
             continue
         end
 
-        set(figH, 'PaperPositionMode', 'auto');
-
-        curPos = get(figH, 'Position');
-        if curPos(3) > curPos(4)
-            set(figH, 'PaperOrientation', 'landscape');
-        else
-            set(figH, 'PaperOrientation', 'portrait');
-        end
-
+        % Save native MATLAB figure and high-resolution PNG at the
+        % intentionally chosen, publication-sized physical dimensions.
         drawnow;
-        print(figH, fullfile(saveDir, [stub '.pdf']), '-dpdf', '-vector', '-besfit');
-        print(figH, fullfile(saveDir, [stub '.pdf']), '-dpdf', '-vector');
-        print(figH, fullfile(saveDir, [stub '.png']), '-dpng', '-r600');
         savefig(figH, fullfile(saveDir, [stub '.fig']));
+        exportgraphics(figH, fullfile(saveDir, [stub '.png']), ...
+            'Resolution', 600, 'BackgroundColor', 'white');
+
+        % Standard US Letter PORTRAIT page. Do not resize figure contents.
+        % The figure was created at its final physical print size.
+        oldUnits = figH.Units;
+        figH.Units = 'inches';
+        figPosIn = figH.Position;
+        figWIn = figPosIn(3);
+        figHIn = figPosIn(4);
+        figH.Units = oldUnits;
+
+        pageWIn = 8.5;
+        pageHIn = 11.0;
+        assert(figWIn <= pageWIn && figHIn <= pageHIn, ...
+            'Figure %s is larger than US Letter portrait paper.', stub);
+
+        figH.PaperUnits = 'inches';
+        figH.PaperOrientation = 'portrait';
+        figH.PaperSize = [pageWIn pageHIn];
+        figH.PaperPositionMode = 'manual';
+        figH.PaperPosition = [ ...
+            (pageWIn - figWIn)/2, ...
+            (pageHIn - figHIn)/2, figWIn, figHIn];
+        print(figH, fullfile(saveDir, [stub '.pdf']), '-dpdf', '-painters');
     end
 
     save(fullfile(saveDir, 'Population_CrossCorrelation_PeakStats.mat'), ...
@@ -1074,29 +1090,47 @@ if isfield(opt,'splitStatsBars') && logical(opt.splitStatsBars)
     shortStates = intersect(shortStates, stateNames, 'stable');
     longStates  = intersect(longStates,  stateNames, 'stable');
 
-    figH = figure('Color', 'w', 'Name', figTitleStr, 'NumberTitle', 'off');
-    tlo = tiledlayout(figH, 1, 2, 'Padding', 'compact', 'TileSpacing', 'compact');
+    figH = figure('Color', 'w', 'Name', figTitleStr, ...
+        'NumberTitle', 'off', 'Units', 'inches', 'Position', [1 1 7.2 5.6]);
+    tlo = tiledlayout(figH, 1, 2, 'Padding', 'loose', 'TileSpacing', 'loose');
 
     ax1 = nexttile(tlo, 1);
     plot_one_grouped_bar_axis(ax1, T, shortStates, pairList, metricName, pairColor, ...
-        [figTitleStr ': Rest/NREM/REM'], ylabStr, opt, statsVsZero, sharedBarYLim, stateColor);
+        'Rest / NREM / REM', ylabStr, opt, statsVsZero, sharedBarYLim, stateColor);
 
     ax2 = nexttile(tlo, 2);
+    set(ax2, 'Tag', 'RightStatsPanel');
     plot_one_grouped_bar_axis(ax2, T, longStates, pairList, metricName, pairColor, ...
-        [figTitleStr ': Alert/Asleep/All/Stim'], ylabStr, opt, statsVsZero, sharedBarYLim, stateColor);
+        'Alert / Asleep / All / Stim', ylabStr, opt, statsVsZero, sharedBarYLim, stateColor);
 
-    title(tlo, figTitleStr, ...
-        'FontName', opt.fontName, ...
-        'FontSize', opt.fontSize, ...
-        'Interpreter', 'none');
+    title(tlo, figTitleStr, 'FontName', opt.fontName, ...
+        'FontSize', 16, 'FontWeight', 'normal', 'Interpreter', 'none');
+
+    if numel(pairList) > 1
+        bhLeg = getappdata(ax1, 'StatsBarHandles');
+        legNames = cellfun(@(x)get_pair_display_name(x,opt.useCaMKIIaLabels), ...
+            pairList,'UniformOutput',false);
+        lgd = legend(ax1,bhLeg,legNames,'Orientation','horizontal', ...
+            'Box','off','FontName',opt.fontName,'FontSize',11,'Interpreter','none');
+        lgd.Layout.Tile = 'south';
+    end
 
 else
 
-    figH = figure('Color', 'w', 'Name', figTitleStr, 'NumberTitle', 'off');
+    figH = figure('Color', 'w', 'Name', figTitleStr, ...
+        'NumberTitle', 'off', 'Units', 'inches', 'Position', [1 1 7.2 5.6]);
     ax = axes(figH);
 
     plot_one_grouped_bar_axis(ax, T, stateNames, pairList, metricName, pairColor, ...
         figTitleStr, ylabStr, opt, statsVsZero, sharedBarYLim, stateColor);
+    if numel(pairList) > 1
+        bhLeg = getappdata(ax, 'StatsBarHandles');
+        legNames = cellfun(@(x)get_pair_display_name(x,opt.useCaMKIIaLabels), ...
+            pairList,'UniformOutput',false);
+        legend(ax,bhLeg,legNames,'Location','southoutside', ...
+            'Orientation','horizontal','Box','off', ...
+            'FontName',opt.fontName,'FontSize',11,'Interpreter','none');
+    end
 
 end
 
@@ -1235,9 +1269,14 @@ end
 ax.XTick = 1:nStates;
 ax.XTickLabel = stateNames;
 xtickangle(ax, 0);
+set(ax, 'FontSize', 11);
+xlim(ax, [0.4 nStates+0.6]);
 
-ylabel(ax, ylabStr, ...
-    'FontName', opt.fontName, 'FontSize', opt.fontSize);
+if ~strcmp(get(ax,'Tag'),'RightStatsPanel')
+    ylabel(ax, ylabStr, 'FontName', opt.fontName, 'FontSize', 14);
+else
+    ylabel(ax, '');
+end
 
 title(ax, figTitleStr, ...
     'FontName', opt.fontName, 'FontSize', opt.fontSize, ...
@@ -1250,15 +1289,8 @@ axis(ax, 'square');
 %   - one pair: no pair legend needed because colors represent states
 %   - multiple pairs: legend shows pair colors
 % ============================================================
-if nPairs > 1
-    legNames = cellfun(@(x) get_pair_display_name(x, opt.useCaMKIIaLabels), ...
-        pairList, 'UniformOutput', false);
-
-    leg = legend(ax, legNames, 'Location', 'best', 'Box', 'off');
-    set(leg, 'FontName', opt.fontName, 'FontSize', opt.fontSize);
-else
-    legend(ax, 'off');
-end
+setappdata(ax, 'StatsBarHandles', bh);
+legend(ax, 'off');
 
 % ============================================================
 % Y LIMITS
@@ -1284,7 +1316,11 @@ else
     yAll = yAll(isfinite(yAll));
 
     if ~isempty(yAll)
-        ylim(ax, expand_limits([min(yAll), max(yAll)], 0.12));
+        yMin = min([yAll; 0]);
+        yMax = max([yAll; 0]);
+        dataRange = yMax-yMin;
+        if dataRange <= 0, dataRange = max(abs(yMax), 1); end
+        ylim(ax, [yMin - 0.08*dataRange, yMax + 0.42*dataRange]);
     end
 end
 
@@ -1294,7 +1330,7 @@ end
 % Stars are black and placed above individual bars.
 % ============================================================
 if isfield(opt,'showStatsStars') && logical(opt.showStatsStars)
-    add_sig_stars_vs_zero(ax, bh, stateNames, pairList, statsVsZero, opt);
+    add_sig_stars_vs_zero(ax, bh, stateNames, pairList, statsVsZero, opt, allVals, meanMat, semMat);
 end
 
 end
@@ -1454,13 +1490,16 @@ end
 yAll = yAll(isfinite(yAll));
 
 if ~isempty(yAll)
-    % Larger padding leaves room for significance stars.
-    sharedYLim = expand_limits([min(yAll), max(yAll)], 0.28);
+    yMin = min([yAll; 0]);
+    yMax = max([yAll; 0]);
+    dataRange = yMax-yMin;
+    if dataRange <= 0, dataRange = max(abs(yMax),1); end
+    sharedYLim = [yMin - 0.08*dataRange, yMax + 0.42*dataRange];
 end
 
 end
 
-function add_sig_stars_vs_zero(ax, bh, stateNames, pairList, statsVsZero, opt)
+function add_sig_stars_vs_zero(ax, bh, stateNames, pairList, statsVsZero, opt, allVals, meanMat, semMat)
 
 % ============================================================
 % Add black significance stars above individual bars.
@@ -1482,7 +1521,7 @@ if isfield(opt,'statsStarAlpha') && ~isempty(opt.statsStarAlpha)
     alpha = opt.statsStarAlpha;
 end
 
-starFontSize = 20;
+starFontSize = 14;
 if isfield(opt,'statsStarFontSize') && ~isempty(opt.statsStarFontSize)
     starFontSize = opt.statsStarFontSize;
 end
@@ -1492,8 +1531,27 @@ if isfield(opt,'statsStarUseFDR') && ~isempty(opt.statsStarUseFDR)
     useFDR = logical(opt.statsStarUseFDR);
 end
 
-% Put stars close to the top, but still inside the axis
-starOffset = 0.04 * yr;
+% Determine the TRUE global data extent for this axis, including dots,
+% bars, and upper/lower SEM. Reserve a separate row above all of it.
+yPlotData = [0; meanMat(:); (meanMat(:) + semMat(:)); ...
+    (meanMat(:) - semMat(:))];
+for kk = 1:numel(allVals)
+    yPlotData = [yPlotData; allVals{kk}(:)]; %#ok<AGROW>
+end
+yPlotData = yPlotData(isfinite(yPlotData));
+if isempty(yPlotData), return; end
+dataTop = max(yPlotData);
+dataBottom = min(yPlotData);
+dataRange = dataTop - dataBottom;
+if dataRange <= 0, dataRange = max(abs(dataTop), 1); end
+annotationY = dataTop + 0.16 * dataRange;
+% Only expand once, before annotations, and never change axes per star.
+neededTop = dataTop + 0.42 * dataRange;
+currentLimits = ylim(ax);
+if currentLimits(2) < neededTop
+    ylim(ax, [min(currentLimits(1), dataBottom-0.08*dataRange), neededTop]);
+end
+
 
 for ss = 1:numel(stateNames)
     stateName = stateNames{ss};
@@ -1579,30 +1637,21 @@ for ss = 1:numel(stateNames)
             continue
         end
 
+        % Place all significant labels in a dedicated band ABOVE EVERY
+        % observation/bar/errorbar in this subplot, not above only this bar.
+        % The band is identical across paired panels using sharedYLim.
         x = bh(pp).XEndPoints(ss);
-
-        % Put star above the actual bar, but keep inside current ylim
-        yBar = bh(pp).YData(ss);
-        if ~isfinite(yBar)
-            continue
-        end
-
-        if yBar >= 0
-            y = yBar + starOffset;
-        else
-            y = yBar - starOffset;
-        end
-
-        % Keep the star inside the plot area
-        y = min(max(y, yl(1) + 0.06*yr), yl(2) - 0.06*yr);
+        y = annotationY;
 
         text(ax, x, y, stars, ...
             'HorizontalAlignment', 'center', ...
-            'VerticalAlignment', 'middle', ...
+            'VerticalAlignment', 'bottom', ...
             'FontName', opt.fontName, ...
             'FontSize', starFontSize, ...
             'FontWeight', 'bold', ...
             'Color', 'k', ...
+            'Interpreter', 'none', ...
+            'Clipping', 'on', ...
             'HandleVisibility', 'off');
     end
 end

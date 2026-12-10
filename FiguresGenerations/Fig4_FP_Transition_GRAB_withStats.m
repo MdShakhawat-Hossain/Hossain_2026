@@ -893,9 +893,9 @@ if ~isempty(figGFP_Pupil) && isgraphics(figGFP_Pupil), close(figGFP_Pupil); end
     end
 
     % ============================================================
-    % LEFT AXIS: GFP
+    % RIGHT AXIS: NE / ACh
     % ============================================================
-    yyaxis(ax,'left');
+    yyaxis(ax,'right');
     hold(ax,'on');
 
     ymaxL = -inf;
@@ -1039,9 +1039,9 @@ if ~isempty(figGFP_Pupil) && isgraphics(figGFP_Pupil), close(figGFP_Pupil); end
     ylabel(ax, [gfpAxisLabel ' \DeltaF/F (%)']);
 
     % ============================================================
-    % RIGHT AXIS: CBV
+    % LEFT AXIS: CBV
     % ============================================================
-    yyaxis(ax,'right');
+    yyaxis(ax,'left');
     hold(ax,'on');
 
     ymaxR = -inf;
@@ -1116,19 +1116,21 @@ if ~isempty(figGFP_Pupil) && isgraphics(figGFP_Pupil), close(figGFP_Pupil); end
     % ============================================================
     if ~isempty(fixedYLims)
         if isfield(fixedYLims,'left') && numel(fixedYLims.left) == 2 && all(isfinite(fixedYLims.left))
-            ylL = fixedYLims.left;
+            ylR = fixedYLims.left;  % CBV left axis
         end
 
         if isfield(fixedYLims,'right') && numel(fixedYLims.right) == 2 && all(isfinite(fixedYLims.right))
-            ylR = fixedYLims.right;
+            ylL = fixedYLims.right; % NE/ACh right axis
         end
     end
 
+    % GFP values were accumulated in ylL; CBV values in ylR.
+    % Match the transition trace: CBV LEFT and NE/ACh RIGHT.
     yyaxis(ax,'left');
-    ylim(ax, ylL);
+    ylim(ax, ylR);
 
     yyaxis(ax,'right');
-    ylim(ax, ylR);
+    ylim(ax, ylL);
 
     % ============================================================
     % X AXIS / FINAL FORMATTING
@@ -1139,11 +1141,19 @@ if ~isempty(figGFP_Pupil) && isgraphics(figGFP_Pupil), close(figGFP_Pupil); end
     title(ax,titleStr);
     axis(ax,'square');
 
-    % Text removed:
-    % - no p_FDR text
-    % - no Pre/Post text
+    % FDR-corrected pre/post significance markers. Show only significant
+    % results, in a reserved top band instead of over animal-level dots.
+    if ~isempty(S_NE)
+        addTransitionFDRStar(ax, 'right', xNE, S_NE, cfg.prePostAlpha);
+    end
+    if ~isempty(S_ACh)
+        addTransitionFDRStar(ax, 'right', xACh, S_ACh, cfg.prePostAlpha);
+    end
+    if ~isempty(S_CBV)
+        addTransitionFDRStar(ax, 'left', xCBV, S_CBV, cfg.prePostAlpha);
+    end
 
-    styleAxisYY(ax, neColor, cbvColor, fontName, fontSizeAx, fontSizeLab, fontSizeTitle);
+    styleAxisYY(ax, cbvColor, neColor, fontName, fontSizeAx, fontSizeLab, fontSizeTitle);
 end
 end % ===== END MAIN FUNCTION =====
 
@@ -1980,7 +1990,7 @@ end
 
 function yl = computeOnePairYLims(StatsStruct, pairTransitions, gfpMode)
 
-padFrac = 0.15;
+padFrac = 0.30;
 
 leftVals  = [];
 rightVals = [];
@@ -2003,7 +2013,7 @@ for tt = 1:numel(pairTransitions)
     end
 
     % ============================================================
-    % GFP LEFT AXIS VALUES: NE and/or ACh only
+    % GFP SOURCE VALUES: NE and/or ACh (ultimately RIGHT axis)
     % ============================================================
     for ss = 1:numel(gfpSignals)
         sig = gfpSignals{ss};
@@ -2026,7 +2036,7 @@ for tt = 1:numel(pairTransitions)
     end
 
     % ============================================================
-    % CBV RIGHT AXIS VALUES: CBV only
+    % CBV SOURCE VALUES: CBV (ultimately LEFT axis)
     % ============================================================
     if isfield(StatsStruct.transitions.(trKey), 'CBV')
         S = StatsStruct.transitions.(trKey).CBV;
@@ -2068,7 +2078,35 @@ end
 % ============================================================
 [yl.left, yl.right] = align_zero_yyaxis_limits(yl.left, yl.right);
 
+% Above: left = GFP, right = CBV. Swap to match main transition axes.
+tmp = yl.left;
+yl.left = yl.right;  % CBV
+yl.right = tmp;      % NE / ACh
+
 end
+function addTransitionFDRStar(ax, side, x, S, alpha)
+% Place FDR significance in a dedicated, upper plot region.
+if isempty(x) || ~isfield(S,'p_fdr') || ~isfinite(S.p_fdr) || S.p_fdr >= alpha
+    return
+end
+if S.p_fdr < 0.001
+    stars = '***';
+elseif S.p_fdr < 0.01
+    stars = '**';
+else
+    stars = '*';
+end
+yyaxis(ax,side);
+yl = ylim(ax);
+y = yl(1) + 0.91 * diff(yl);
+text(ax,x,y,stars, ...
+    'HorizontalAlignment','center', ...
+    'VerticalAlignment','middle', ...
+    'FontName','Arial','FontSize',12, ...
+    'FontWeight','bold','Color','k', ...
+    'Clipping','on','HandleVisibility','off');
+end
+
 function yl = make_data_ylim(vals, padFrac)
 
 vals = vals(isfinite(vals));

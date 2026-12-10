@@ -334,9 +334,7 @@ for pp = 1:numel(cohPairsToPlot)
     axis(ax4,'square');
 
     ylim(ax1,[0 1]);
-    ylim(ax2,[0 1.15]);
-    ylim(ax3,[0 1.15]);
-    ylim(ax4,[0 1.15]);
+    % Bar-panel limits are set in plotBandBarPanel/addStatsStars to protect annotations.
 end
 
 %% ------------------------------------------------------------------------
@@ -661,21 +659,20 @@ xtickangle(ax,35);
 ylim(ax,[0 1.15]);
 
 if logical(opt.showStatsStars)
-    addStatsStars(ax, StatsTable, pairKey, freqBand, barX, opt);
+    addStatsStars(ax, StatsTable, pairKey, freqBand, barX, states, T, opt);
 end
 
 end
 
-function addStatsStars(ax, StatsTable, pairKey, freqBand, barX, opt)
+function addStatsStars(ax, StatsTable, pairKey, freqBand, barX, states, T, opt)
 
+% Only annotations are changed here: all comparisons and p-values are preserved.
 if isempty(StatsTable) || height(StatsTable) == 0
     return
 end
-
 pCol = opt.starPColumn;
-
-if ~ismember(pCol, StatsTable.Properties.VariableNames)
-    if ismember('p_ttest_FDR', StatsTable.Properties.VariableNames)
+if ~ismember(pCol,StatsTable.Properties.VariableNames)
+    if ismember('p_ttest_FDR',StatsTable.Properties.VariableNames)
         pCol = 'p_ttest_FDR';
     else
         pCol = 'p_ttest';
@@ -683,56 +680,74 @@ if ~ismember(pCol, StatsTable.Properties.VariableNames)
 end
 
 S = StatsTable(strcmp(StatsTable.Pair,pairKey) & ...
-               strcmp(StatsTable.FrequencyBand,freqBand), :);
+    strcmp(StatsTable.FrequencyBand,freqBand),:);
+if isempty(S), return; end
 
-if isempty(S)
-    return
-end
-
-validRows = false(height(S),1);
+% Filter out unavailable and nonsignificant comparisons before allocating room.
+records = struct('x1',{},'x2',{},'label',{},'level',{});
 for rr = 1:height(S)
-    validRows(rr) = isKey(barX,S.State1{rr}) && isKey(barX,S.State2{rr});
-end
-S = S(validRows,:);
-
-if isempty(S)
-    return
-end
-
-nRows = height(S);
-yl = ylim(ax);
-yr = yl(2) - yl(1);
-
-for rr = 1:nRows
-    pval = S.(pCol)(rr);
-    starText = pToStars(pval);
-
-    if logical(opt.hideNS) && strcmp(starText,'n.s.')
+    if ~isKey(barX,S.State1{rr}) || ~isKey(barX,S.State2{rr})
         continue
     end
+    label = pToStars(S.(pCol)(rr));
+    if logical(opt.hideNS) && strcmp(label,'n.s.'), continue; end
+    a = barX(S.State1{rr});
+    b = barX(S.State2{rr});
+    records(end+1) = struct('x1',min(a,b),'x2',max(a,b), ...
+        'label',label,'level',0); %#ok<AGROW>
+end
+if isempty(records), return; end
 
-    x1 = barX(S.State1{rr});
-    x2 = barX(S.State2{rr});
-
-    if x1 > x2
-        tmp = x1;
-        x1 = x2;
-        x2 = tmp;
+% Shortest comparisons first; reuse levels for disjoint state ranges.
+[~,order] = sort([records.x2]-[records.x1]);
+records = records(order);
+levelEnds = [];
+for rr = 1:numel(records)
+    assigned = false;
+    for lev = 1:numel(levelEnds)
+        if records(rr).x1 > levelEnds(lev) + 0.15
+            records(rr).level = lev;
+            levelEnds(lev) = records(rr).x2;
+            assigned = true;
+            break
+        end
     end
+    if ~assigned
+        levelEnds(end+1) = records(rr).x2; %#ok<AGROW>
+        records(rr).level = numel(levelEnds);
+    end
+end
+nLevels = numel(levelEnds);
 
-    y = yl(2) - yr * (0.10 + 0.075*(rr-1));
-    h = yr * 0.015;
+% Plot above the highest animal value AND upper bar error, not inside data.
+dataTop = 0;
+for ss = 1:numel(states)
+    v = T.Value(strcmp(T.Pair,pairKey) & ...
+        strcmp(T.FrequencyBand,freqBand) & strcmp(T.State,states{ss}));
+    v = v(isfinite(v));
+    if ~isempty(v)
+        upperErr = mean(v)+semVector(v);
+        candidates = [dataTop; v(:); upperErr];
+        dataTop = max(candidates(isfinite(candidates)));
+    end
+end
+baseY = dataTop + 0.08;
+stepY = 0.12;
+barHeight = 0.018;
+textGap = 0.016;
+neededTop = baseY + (nLevels-1)*stepY + barHeight + 0.09;
+set(ax,'YLim',[0 max(1.15,neededTop)]);
 
-    plot(ax,[x1 x1 x2 x2],[y y+h y+h y], ...
-        '-k','LineWidth',1.1,'HandleVisibility','off');
-
-    text(ax,mean([x1 x2]),y+h+yr*0.01,starText, ...
-        'HorizontalAlignment','center', ...
-        'VerticalAlignment','bottom', ...
-        'FontName',opt.fontName, ...
-        'FontSize',opt.fontSize, ...
-        'FontWeight','bold', ...
-        'HandleVisibility','off');
+for rr = 1:numel(records)
+    r = records(rr);
+    y = baseY + (r.level-1)*stepY;
+    plot(ax,[r.x1 r.x1 r.x2 r.x2], ...
+        [y y+barHeight y+barHeight y],'-k', ...
+        'LineWidth',1,'HandleVisibility','off');
+    text(ax,(r.x1+r.x2)/2,y+barHeight+textGap,r.label, ...
+        'HorizontalAlignment','center','VerticalAlignment','bottom', ...
+        'FontName',opt.fontName,'FontSize',12, ...
+        'FontWeight','bold','Clipping','off','HandleVisibility','off');
 end
 
 end

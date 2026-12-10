@@ -175,7 +175,7 @@ cfg.groups.Pupil    = FP_animalIDs;%{'NEACh080','NEACh081'};
 cfg.groups.CBV_Comb = cfg.groups.NE_CBV;
 
 % keep your transition plotting call the same
-cfg.savePopMeanCI = false;
+cfg.savePopMeanCI = true;
 % Fig4_FP_Transition_GRAB(rootFolder,'y',filesep,AnalysisResults,FP_animalIDs,'NEACh','cfg',cfg);
 % Fig4_FP_Transition_GRAB_withStats(rootFolder,'y',filesep,AnalysisResults,FP_animalIDs,'CaMKIIa','cfg',cfg);
 Fig4_FP_Transition_GRAB_withStats(rootFolder,'y',filesep,AnalysisResults,FP_animalIDs,'NEACh','cfg',cfg);

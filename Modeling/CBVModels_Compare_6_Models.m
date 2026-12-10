@@ -152,9 +152,9 @@ PopEventStats_CaMK  = S1.PopEventStats;
 PopEventStats_NEACh = S2.PopEventStats;
 
 % --- training predictors ---
-CaMK = PopEventStats_CaMK.panels.Contra.GFP_NE.mean;   CaMK = CaMK(:);
-NE   = PopEventStats_NEACh.panels.Contra.GFP_NE.mean;  NE   = NE(:);
-ACh  = PopEventStats_NEACh.panels.Contra.GFP_ACh.mean; ACh  = ACh(:);
+CaMK = PopEventStats_CaMK.panels.Contra.GFP_NE.mean;   CaMK = CaMK(:); % NE is RH. So this is CaMKIIa Right Hemisphere. Neural Activity
+NE   = PopEventStats_NEACh.panels.Contra.GFP_NE.mean;  NE   = NE(:); % Norepinephrine
+ACh  = PopEventStats_NEACh.panels.Contra.GFP_ACh.mean; ACh  = ACh(:); % Acetylcholine
 
 % --- optional 95% CI for original stim traces, if saved in PopEventStats ---
 CaMK_CI95 = get_ci95_trace(PopEventStats_CaMK.panels.Contra.GFP_NE, CaMK);

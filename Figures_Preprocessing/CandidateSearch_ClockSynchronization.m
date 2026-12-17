@@ -1,0 +1,135 @@
+function CandidateSearch_ClockSynchronization(O)
+if nargin<1,O=Preprocessing_Config();end
+% Read-only audit of saved NI/TDT synchronization. No source files modified.
+C.out=fullfile(O.outputRoot,O.folders{6},'CandidateSearch');
+C.candidates = {O.gfpRoot,'NEACh088','260720_11_37_45'; ...
+ O.camRoot,'NEACh066','250618_11_47_01'; ...
+ O.camRoot,'NEACh077','260310_12_36_44'};
+C.evalFs=200; C.evalLP=3; C.win=30; C.maxLag=2;
+if ~exist(C.out,'dir'), mkdir(C.out); end
+A=table; W=table;
+for k=1:size(C.candidates,1)
+ root=C.candidates{k,1}; animal=C.candidates{k,2}; rec=C.candidates{k,3}; id=[animal '_' rec];
+ fprintf('\n%s\n',id);
+ try
+  rf=locate(root,animal,rec,'RawData'); ff=locate(root,animal,rec,'FiberData');
+  [a,w]=auditOne(rf,ff,id,C);
+  if isempty(A), A=a; else, A=[A;a]; end; if isempty(W), W=w; else, W=[W;w]; end; %#ok<AGROW>
+ catch ME
+  fprintf(2,'%s: %s\n',id,ME.message);
+  a=summaryRow(id,"FAILED",string(ME.message),nan(1,12)); if isempty(A), A=a; else, A=[A;a]; end; %#ok<AGROW>
+ end
+ writetable(A,fullfile(C.out,'SourceAudit.csv'));
+ if ~isempty(W), writetable(W,fullfile(C.out,'ValidationWindows.csv')); end
+end
+end
+function p=locate(root,animal,rec,suffix)
+ name=[animal '_' rec '_' suffix '.mat'];
+ preferred=fullfile(root,animal,'CombinedImaging',name);
+ if exist(preferred,'file')==2, p=preferred; return; end
+ d=dir(fullfile(root,animal,'**',name));
+ if isempty(d), error('Missing %s for %s under %s',suffix,rec,root); end
+ if numel(d)>1, error('Multiple %s files for %s; specify unique source',suffix,rec); end
+ p=fullfile(d.folder,d.name);
+end
+function [a,w]=auditOne(rf,ff,id,C)
+ R=load(rf,'RawData'); F=load(ff,'FiberData'); R=R.RawData; F=F.FiberData;
+ n=R.notes; fa=double(n.analogSamplingRate); ft=double(F.params.DataFs);
+ tr=double(n.trimTime); dur=double(n.trialDuration_long);
+ D=n.driftCorrection; assert(D.enabled,'Saved drift correction not enabled'); M=D.dtModel; K=D.dtwInfo;
+ lag=double(n.lag_xcorr_sec); win=double(n.segment_startEndT_sec);
+ assert(numel(win)==2 && diff(win)>0,'Invalid saved coarse window');
+ force=double(R.data.forceSensor(:)); post=double(R.data.pressureSensor(:));
+ native=double(F.pressureSensor(:)); i1=round(tr*ft)+1; i2=min(numel(native),round((dur-tr)*ft));
+ assert(i2>=i1,'Invalid native trim'); pre=native(i1:i2);
+ assert(numel(pre)==numel(post),'Native trimmed pressure and saved pressure length differ');
+ assert(abs(numel(force)/fa-numel(pre)/ft)<0.1,'Trimmed force and pressure durations differ');
+ % Saved model replay on native TDT grid (same reflect padding as original).
+ t=(0:numel(pre)-1)'/ft; dt=-M.strength*(M.b0_sec+M.b1_sec_per_sec*min(t,(numel(force)-1)/fa));
+ pad=min(numel(pre)-1,max(1,round(5*ft))); xp=[flipud(pre(1:pad));pre;flipud(pre(end-pad+1:end))];
+ tp=(-pad:numel(pre)+pad-1)'/ft; replay=interp1(tp,xp,min(max(t+dt,tp(1)),tp(end)),'linear');
+ replayRMSE=sqrt(mean((replay-post).^2)); replayMax=max(abs(replay-post)); replayTol=1e-8*max(1,max(abs(post)));
+ clear replay xp tp t dt
+ % Coarse replay: resample only padded manual window, anchored on native grid.
+ % This is a local diagnostic, not a bitwise reproduction of whole-record resampling.
+ x=double(R.data.forceSensor_long(:));
+ [p,q]=rat(fa/ft,1e-9); padSec=2; startNative=max(1,floor((win(1)-padSec)*ft)+1); endNative=min(numel(native),ceil((win(2)+padSec)*ft)+1);
+ yy=resample(native(startNative:endNative),p,q); ty=(startNative-1)/ft+(0:numel(yy)-1)'/(ft*p/q);
+ ii=max(1,round(win(1)*fa)+1):min(numel(x),round(win(2)*fa)+1); tt=(ii(:)-1)/fa;
+ rawNI=x(ii); rawTD=interp1(ty,yy,tt,'linear'); assert(all(isfinite(rawTD)),'Coarse window beyond TDT support');
+ prep=n.xcorr_preprocess; xx=rawNI; zz=rawTD;
+ if prep.detrendConst, xx=detrend(xx,'constant'); zz=detrend(zz,'constant'); end
+ xx=lp(xx,fa,prep.cutoff_Hz,prep.order); zz=lp(zz,fa,prep.cutoff_Hz,prep.order);
+ maxLag=round(n.maxLag_sec_xcorr*fa);
+ if prep.useCoeffNorm, [r,l]=xcorr(xx,zz,maxLag,'coeff'); else, [r,l]=xcorr(xx,zz,maxLag); end
+ if prep.chooseAbsPeak, [~,j]=max(abs(r)); else, [~,j]=max(r); end
+ coarseReplay=l(j)/fa; polarity=sign(r(j)); if polarity==0, polarity=1; end
+ % Coarse-aligned NI in original time coordinates (saved lag convention).
+ jj=ii(:)+round(lag*fa); valid=jj>=1 & jj<=numel(x); coarseNI=nan(size(tt)); coarseNI(valid)=x(jj(valid));
+ rawNI=lp(rawNI,fa,prep.cutoff_Hz,prep.order); rawTD=lp(rawTD,fa,prep.cutoff_Hz,prep.order);
+ if all(valid), coarseNI=lp(coarseNI,fa,prep.cutoff_Hz,prep.order); end
+ clear x yy ty native F R xx zz
+ % Common evaluation grid. Filter after anti-aliased resampling to avoid
+ % numerical conditioning at 20 kHz; validation only, not DTW refitting.
+ u=evalSignal(force,fa,C); v=evalSignal(pre,ft,C); z=evalSignal(post,ft,C); clear force pre post
+ L=min([numel(u),numel(v),numel(z)]); u=u(1:L);v=v(1:L);z=z(1:L); T=(0:L-1)'/C.evalFs;
+ % Fixed holdout windows at regular intervals, excluding fitted DTW windows
+ % and the original coarse window. Selection does not use improvement.
+ centers=(C.win/2+5:60:T(end)-C.win/2-5)'; anchors=K.t_center_sec(:);
+ keep=true(size(centers)); for j=1:numel(anchors), keep=keep & abs(centers-anchors(j))>(K.winDur_sec+C.win)/2+5; end
+ keep=keep & (centers+C.win/2<win(1)-tr-5 | centers-C.win/2>win(2)-tr+5); centers=centers(keep);
+ B=[]; for j=1:numel(centers)
+  ix=find(abs(T-centers(j))<=C.win/2); X=u(ix); Y=v(ix)*polarity; Z=z(ix)*polarity;
+  if min([std(X),std(Y),std(Z)])<1e-8, continue; end
+  [b,rb,eb]=localLag(X,Y,C); [c,rc,ec]=localLag(X,Z,C);
+  B=[B;centers(j),b,c,rb,rc,eb,ec,std(X)]; %#ok<AGROW>
+ end
+ assert(~isempty(B),'No eligible validation windows');
+ w=array2table(B,'VariableNames',{'Center_sec','Before_ms','After_ms','Before_r0','After_r0','Before_peakAtBoundary','After_peakAtBoundary','NI_SD'}); w=addvars(w,repmat(string(id),height(w),1),'Before',1,'NewVariableNames','Recording');
+ good=~logical(B(:,6)) & ~logical(B(:,7)); assert(any(good),'All validation lags hit search boundary');
+ status="OK"; if replayMax>replayTol || abs(coarseReplay-lag)>0.005, status="REVIEW"; end
+ a=summaryRow(id,status,string(rf)+" | "+string(ff),[lag coarseReplay M.ppm 1000*M.b1_sec_per_sec*T(end) replayRMSE replayMax sum(good) mean(abs(B(good,2))) mean(abs(B(good,3))) sqrt(mean(B(good,2).^2)) sqrt(mean(B(good,3).^2)) mean(B(good,5)-B(good,4))]);
+ % Figure 1: raw and coarse-shifted manual window, xcorr, same-sign fit.
+ f=page(); tl=tiledlayout(f,4,1,'TileSpacing','compact','Padding','compact');
+ ax=nexttile(tl); overlay(ax,tt-win(1),rawNI,rawTD,polarity); title(ax,'A. Before initial shift (12 Hz LPF)');
+ ax=nexttile(tl); overlay(ax,tt-win(1),coarseNI,rawTD,polarity); title(ax,'B. After saved NI shift');
+ ax=nexttile(tl); plot(ax,l/fa,r,'k-'); hold(ax,'on'); yl=ylim(ax); plot(ax,[lag lag],yl,'-','Color',[.85 .33 .1]); xlabel(ax,'Lag (s)');ylabel(ax,'Cross-correlation'); title(ax,sprintf('C. Saved lag %+.4f s; local replay %+.4f s',lag,coarseReplay)); style(ax);
+ ax=nexttile(tl); plot(ax,anchors/60,1000*K.dt_window_sec(:),'ko','MarkerFaceColor','k');hold(ax,'on'); plot(ax,T([1 end])/60,1000*(M.b0_sec+M.b1_sec_per_sec*T([1 end])),'-','Color',[.85 .33 .1]); xlabel(ax,'Time (min)');ylabel(ax,'Measured lag (ms)'); title(ax,sprintf('D. Saved drift model | %.2f ppm',M.ppm));style(ax); legend(ax,{'DTW windows','Fitted lag'},'Box','off','Location','best');
+ title(tl,id,'Interpreter','none'); savePage(f,C,[id '_Fig1_Method']);
+ % Figure 2: strongest NI variation in each third, independent of outcome.
+ f=page(); tl=tiledlayout(f,3,3,'TileSpacing','compact','Padding','compact');
+ for j=1:3
+  ix=find(good & B(:,1)>=(j-1)*T(end)/3 & B(:,1)<j*T(end)/3);
+  if isempty(ix), nexttile(tl,j); nexttile(tl,j+3); continue; end
+  [~,m]=max(B(ix,8)); q=ix(m); ix=find(abs(T-B(q,1))<=C.win/2); tt=T(ix)-T(ix(1));
+  ax=nexttile(tl,j); overlay(ax,tt,u(ix),v(ix),polarity); title(ax,sprintf('%.1f min | before',B(q,1)/60));
+  ax=nexttile(tl,j+3); overlay(ax,tt,u(ix),z(ix),polarity); title(ax,sprintf('%.1f min | after',B(q,1)/60));
+ end
+ ax=nexttile(tl,7,[1 3]); plot(ax,B(good,1)/60,B(good,2),'o','Color',[.85 .33 .1]);hold(ax,'on');plot(ax,B(good,1)/60,B(good,3),'o','Color',[0 .447 .741]); xlabel(ax,'Time (min)');ylabel(ax,'Residual lag (ms)'); legend(ax,{'Offset only','Final correction'},'Box','off','Location','best');style(ax);
+ title(tl,[id ' | non-fitting validation windows'],'Interpreter','none');savePage(f,C,[id '_Fig2_Validation']);
+end
+function y=lp(x,fs,fc,o)
+ [b,a]=butter(o,fc/(fs/2),'low');y=filtfilt(b,a,double(x(:)));
+end
+function y=evalSignal(x,fs,C)
+ [p,q]=rat(C.evalFs/fs,1e-9);y=resample(x,p,q);y=lp(y,C.evalFs,C.evalLP,3);
+end
+function [lag,r0,edge]=localLag(x,y,C)
+ x=x-mean(x);y=y-mean(y); r0=sum(x.*y)/sqrt(sum(x.^2)*sum(y.^2));
+ [r,l]=xcorr(x,y,round(C.maxLag*C.evalFs),'coeff');[~,j]=max(r);lag=1000*l(j)/C.evalFs;edge=(j==1||j==numel(r));
+end
+function overlay(ax,t,x,y,p)
+ x=x(:);y=y(:)*p; x=(x-mean(x,'omitnan'))/std(x,'omitnan');y=(y-mean(y,'omitnan'))/std(y,'omitnan');
+ % Decimate plotted samples only for file size, with no effect on audit.
+ ii=1:max(1,ceil(numel(t)/15000)):numel(t);plot(ax,t(ii),x(ii),'-','Color',[0 .447 .741]);hold(ax,'on');plot(ax,t(ii),y(ii),'-','Color',[.85 .33 .1]);xlabel(ax,'Time (s)');ylabel(ax,'Standardized force');style(ax);legend(ax,{'NI','TDT (polarity matched)'},'Box','off','Location','best');
+end
+function f=page()
+ f=figure('Color','w','Visible','on','Units','inches','Position',[.5 .5 8.5 11],'PaperType','usletter','PaperOrientation','portrait','PaperPositionMode','auto','Renderer','painters');
+end
+function style(ax),set(ax,'Box','off','FontName','Arial','FontSize',8,'TickDir','out');end
+function savePage(f,C,name)
+ savefig(f,fullfile(C.out,[name '.fig']));print(f,fullfile(C.out,[name '.pdf']),'-dpdf','-painters');
+end
+function a=summaryRow(id,status,msg,v)
+ a=array2table(v,'VariableNames',{'SavedLag_sec','LocalReplayLag_sec','Drift_ppm','AccumulatedMeasuredDrift_ms','WarpReplayRMSE','WarpReplayMaxError','ValidHoldoutWindows','BeforeMAE_ms','AfterMAE_ms','BeforeRMS_ms','AfterRMS_ms','MeanChange_r0'}); a=addvars(a,string(id),string(status),string(msg),'Before',1,'NewVariableNames',{'Recording','Status','SourceOrError'});
+end

@@ -1,4 +1,4 @@
-function P=FitPupilByCondition(Data,outputFolder,pupilKernelLengthSec,opts)
+function P=FitPupilByCondition(R,outputFolder,pupilKernelLengthSec,opts)
 % CONDITION-SPECIFIC pupil fits, not independent-event validation.
 % Original CBV models are not changed. P is the selected broad-kernel fit.
 % Duration sensitivity compares 3/5/10/15 s, always without a fitted intercept.
@@ -7,25 +7,25 @@ if nargin<4 || isempty(opts),opts=struct();end
 if ~isfield(opts,'compareDurations'),opts.compareDurations=true;end
 if ~isfield(opts,'durations'),opts.durations=[3 5 10 15];end
 if ~isfield(opts,'nStarts'),opts.nStarts=5;end
-if ~isfield(opts,'minGammaSD'),opts.minGammaSD=0;end
-if ~isfield(opts,'peakEndMargin'),opts.peakEndMargin=0;end
-if ~isfield(opts,'runConstrainedReference'),opts.runConstrainedReference=true;end
+if ~isfield(opts,'minGammaSD'),opts.minGammaSD=.60;end
+if ~isfield(opts,'peakEndMargin'),opts.peakEndMargin=.50;end
+if ~isfield(opts,'runUnconstrainedReference'),opts.runUnconstrainedReference=true;end
 if ~isfield(opts,'nearBestFraction'),opts.nearBestFraction=.01;end
-assert(isfield(Data,'independent')&&Data.independent,'Requires independent NEACh pupil inputs.');
-assert(pupilKernelLengthSec>0 && pupilKernelLengthSec<=15,'Invalid pupil kernel length.');
-assert(all(opts.durations>0) && all(opts.durations<=15),'Invalid sensitivity kernel lengths.');
-assert(opts.minGammaSD>=0 && opts.peakEndMargin>=0,'Kernel constraints cannot be negative.');
+assert(isfield(R,'zeroDelay') && R.zeroDelay,'Requires zero-delay CBV source data.');
+assert(pupilKernelLengthSec>0 && pupilKernelLengthSec<=R.cfg.kernelLengthSec,'Invalid pupil kernel length.');
+assert(all(opts.durations>0) && all(opts.durations<=R.cfg.kernelLengthSec),'Invalid sensitivity kernel lengths.');
+assert(opts.minGammaSD>0 && opts.peakEndMargin>0,'Kernel constraints must be positive.');
 if ~isfolder(outputFolder),mkdir(outputFolder);end
-keys=PupilPlotUtils('keys');nC=numel(keys);fs=Data.cfg.fs;rng(17,'twister');
+keys=CombinedPlotUtils('keys');nC=numel(keys);fs=R.cfg.fs;rng(17,'twister');
 if opts.compareDurations,lengths=unique([opts.durations(:)' pupilKernelLengthSec]);else,lengths=pupilKernelLengthSec;end
-P=struct('condition',{keys},'models',{{'NE','ACh','NE+ACh'}},'results',{{}},'fs',fs,'kernelLengthSec',pupilKernelLengthSec,'fitMode','joint-CBV-bounds-gamma','settings',opts);
+P=struct('condition',{keys},'models',{{'NE','ACh','NE+ACh'}},'results',{{}},'fs',fs,'kernelLengthSec',pupilKernelLengthSec,'fitMode','joint-constrained-gamma','settings',opts);
 P.results=cell(nC,3);P.shapley=nan(nC,2);P.dropOne=nan(nC,2);P.nullR2=nan(nC,1);P.predictorCorrelation=nan(nC,1);P.componentRMS=nan(nC,2);
-Sensitivity=struct('lengths',lengths,'modelNames',{{'NE','ACh','NE+ACh'}},'condition',{keys},'fits',{cell(numel(lengths),nC,3)},'crossConditionR2',nan(numel(lengths),nC,nC,3),'crossConditionR',nan(numel(lengths),nC,nC,3));
+Sensitivity=struct('lengths',lengths,'modelNames',{{'NE','ACh','NE+ACh'}},'condition',{keys},'fits',{cell(numel(lengths),nC,3)},'crossConditionR2',nan(numel(lengths),nC,nC,3));
 rows={};crossRows={};referenceRows={};
 for li=1:numel(lengths)
-    kl=lengths(li);fprintf('\nPupil gamma length %g s: shape 1-20, scale 0.05-2, independent fits\n',kl);
+    kl=lengths(li);fprintf('\nPupil gamma length %g s: shape/scale constrained, independent fits\n',kl);
     for c=1:nC
-        [D,~]=PupilPlotUtils('data',Data,keys{c});[mask,y]=fitMask(D,c,Data.cfg.fitWindowSec);xNE=D.NE(:);xACh=D.ACh(:);
+        [D,~]=CombinedPlotUtils('data',R,keys{c});[mask,y]=fitMask(D,c,R.cfg.fitWindowSec);xNE=D.NE(:);xACh=D.ACh(:);
         a=fitOne(xNE,y,mask,fs,kl,opts,[]);b=fitOne(xACh,y,mask,fs,kl,opts,[]);
         seeds=[a.parameters 0 4 .3;0 4 .3 b.parameters;a.parameters b.parameters];
         j=fitTwo(xNE,xACh,y,mask,fs,kl,opts,seeds);
@@ -44,19 +44,19 @@ for li=1:numel(lengths)
     % No refitting to target: a kernel trained on one whole condition predicts another.
     for source=1:nC
         for target=1:nC
-            [D,~]=PupilPlotUtils('data',Data,keys{target});[mask,y]=fitMask(D,target,Data.cfg.fitWindowSec);
+            [D,~]=CombinedPlotUtils('data',R,keys{target});[mask,y]=fitMask(D,target,R.cfg.fitWindowSec);
             for m=1:3
                 fit=Sensitivity.fits{li,source,m};yp=predict(D.NE(:),D.ACh(:),fit.parameters,fs,kl,m);
                 metric=score(y(mask),yp(mask),3*(m==3)+3);
                 if m==3,metric=score(y(mask),yp(mask),6);end
-                Sensitivity.crossConditionR2(li,source,target,m)=metric.R2;Sensitivity.crossConditionR(li,source,target,m)=metric.r;
+                Sensitivity.crossConditionR2(li,source,target,m)=metric.R2;
                 crossRows(end+1,:)={kl,keys{source},keys{target},P.models{m},strcmp(keys{source},keys{target}),metric.R2,metric.r,metric.RMSE}; %#ok<AGROW>
             end
         end
     end
 end
 for c=1:nC
-    [D,~]=PupilPlotUtils('data',Data,keys{c});[mask,y]=fitMask(D,c,Data.cfg.fitWindowSec);
+    [D,~]=CombinedPlotUtils('data',R,keys{c});[mask,y]=fitMask(D,c,R.cfg.fitWindowSec);
     a=P.results{c,1};b=P.results{c,2};j=P.results{c,3};v=[a.metrics.R2 b.metrics.R2 j.metrics.R2];
     yy=y(mask);sst=sum((yy-mean(yy)).^2);assert(sst>0,'Zero target variance for %s.',keys{c});P.nullR2(c)=1-sum(yy.^2)/sst;
     P.predictorCorrelation(c)=corr(D.NE(mask),D.ACh(mask));P.componentRMS(c,:)=[rms(j.parts.NE(mask)) rms(j.parts.ACh(mask))];
@@ -76,11 +76,11 @@ writetable(T,fullfile(outputFolder,'PupilKernelDurationSensitivity.csv'));
 writetable(cell2table(crossRows,'VariableNames',{'KernelLengthSec','FittedCondition','PredictedCondition','Model','InSample','R2','PearsonR','RMSE'}),fullfile(outputFolder,'PupilCrossConditionPrediction.csv'));
 S=table(string(keys(:)),P.shapley(:,1),P.shapley(:,2),P.dropOne(:,1),P.dropOne(:,2),P.nullR2,P.predictorCorrelation,P.componentRMS(:,1),P.componentRMS(:,2),'VariableNames',{'Condition','ShapleyNE_R2','ShapleyACh_R2','DropOneNE_R2','DropOneACh_R2','NullR2','NE_ACh_InputCorrelation','NE_ComponentRMS','ACh_ComponentRMS'});
 writetable(S,fullfile(outputFolder,'PupilConditionAttribution.csv'));
-if opts.runConstrainedReference
-    fprintf('\nConstrained 15-s sensitivity reference (NOT the primary explanatory fit)\n');
+if opts.runUnconstrainedReference
+    fprintf('\nUnconstrained 15-s sensitivity reference (NOT the primary explanatory fit)\n');
     for c=1:nC
-        [D,~]=PupilPlotUtils('data',Data,keys{c});[mask,y]=fitMask(D,c,Data.cfg.fitWindowSec);x=D.NE(:);z=D.ACh(:);
-        ropts=opts;ropts.minGammaSD=.60;ropts.peakEndMargin=.50;ropts.nStarts=max(3,ceil(opts.nStarts/2));
+        [D,~]=CombinedPlotUtils('data',R,keys{c});[mask,y]=fitMask(D,c,R.cfg.fitWindowSec);x=D.NE(:);z=D.ACh(:);
+        ropts=opts;ropts.minGammaSD=0;ropts.peakEndMargin=0;ropts.nStarts=max(3,ceil(opts.nStarts/2));
         a=fitOne(x,y,mask,fs,pupilKernelLengthSec,ropts,[]);b=fitOne(z,y,mask,fs,pupilKernelLengthSec,ropts,[]);
         j=fitTwo(x,z,y,mask,fs,pupilKernelLengthSec,ropts,[a.parameters b.parameters;a.parameters 0 4 .3;0 4 .3 b.parameters]);
         for m=1:3
@@ -89,44 +89,8 @@ if opts.runConstrainedReference
             referenceRows(end+1,:)={keys{c},P.models{m},metric.R2,metric.RMSE,fit.kernelSD(1),fit.kernelPeak(1),fit.kernelSD(end),fit.kernelPeak(end)}; %#ok<AGROW>
         end
     end
-    writetable(cell2table(referenceRows,'VariableNames',{'Condition','Model','R2','RMSE','FirstKernelSD','FirstKernelPeak','LastKernelSD','LastKernelPeak'}),fullfile(outputFolder,'PupilConstrainedReference.csv'));
+    writetable(cell2table(referenceRows,'VariableNames',{'Condition','Model','R2','RMSE','FirstKernelSD','FirstKernelPeak','LastKernelSD','LastKernelPeak'}),fullfile(outputFolder,'PupilUnconstrainedReference.csv'));
 end
-% Freeze Contra-fitted kernels: all other conditions are evaluated without refit.
-P.contraPredictions=cell(nC,3);P.contraMetrics=cell(nC,3);
-for c=1:nC
-    [D,~]=PupilPlotUtils('data',Data,keys{c});[mask,y]=fitMask(D,c,Data.cfg.fitWindowSec);
-    for m=1:3
-        p=P.results{1,m}.parameters;
-        yp=predict(D.NE(:),D.ACh(:),p,fs,pupilKernelLengthSec,m);
-        P.contraPredictions{c,m}=yp;P.contraMetrics{c,m}=score(y(mask),yp(mask),3*(m==3)+3);
-        if m==3,P.contraMetrics{c,m}=score(y(mask),yp(mask),6);end
-    end
-end
-% Dedicated audit table: only Contra was used to fit these frozen kernels.
-auditRows=cell(nC*3,7);ar=0;
-for c=1:nC
-    for m=1:3
-        ar=ar+1;z=P.contraMetrics{c,m};
-        auditRows(ar,:)={'Contra',keys{c},P.models{m},c==1,z.R2,z.r,z.RMSE};
-    end
-end
-writetable(cell2table(auditRows,'VariableNames',{'FittedCondition','PredictedCondition','Model','InSampleFit','R2','PearsonR','RMSE'}),fullfile(outputFolder,'Pupil_ContraFrozen_Results.csv'));
-P.contraTrainingCondition='Contra';P.contraEvaluationNote='Only Contra pupil targets used to fit main kernels; other conditions are evaluated without adjusting kernels or any prediction offset.';
-% Parameter-boundary audit. CSV distinguishes numerical bounds from gamma width.
-parameterRows=cell(nC*4,11);br=0;
-for c=1:nC
-    for m=1:3
-        fit=P.results{c,m};nParams=numel(fit.parameters)/3;
-        for k=1:nParams
-            pp=fit.parameters(3*k-2:3*k);
-            br=br+1;if m==1,signal='NE';elseif m==2,signal='ACh';elseif k==1,signal='NE';else,signal='ACh';end
-            parameterRows(br,:)={keys{c},P.models{m},signal,pp(1),pp(2),pp(3),sqrt(pp(2))*pp(3),(pp(2)-1)*pp(3),abs(abs(pp(1))-.10)<1e-4, min(abs(pp(2)-[1 20]))<1e-3,min(abs(pp(3)-[.05 2]))<1e-3};
-        end
-    end
-end
-parameterRows=parameterRows(1:br,:);
-P.boundaryAudit=cell2table(parameterRows,'VariableNames',{'Condition','Model','Signal','Amplitude','Shape','Scale','GammaSD','PeakSec','AmplitudeAtBound','ShapeAtBound','ScaleAtBound'});
-writetable(P.boundaryAudit,fullfile(outputFolder,'Pupil_ParameterBoundaryAudit.csv'));
 P.sensitivity=Sensitivity;P.validationDescription='Cross-condition prediction uses a gamma fit from one condition, applied without refitting to a different condition. It is NOT held-out events or mice.';
 P.identifiabilityDescription='NE and ACh can be correlated; Shapley is in-sample predictive attribution, not causal or unique biological influence.';
 save(fullfile(outputFolder,'PupilConditionModels.mat'),'P','-v7.3');
@@ -155,12 +119,11 @@ out=struct('parameters',outp,'prediction',a+b,'parts',struct('NE',a,'ACh',b),'ke
 end
 
 function [bestp,flag,varn]=optimize(obj,n,kl,opt,seeds)
-% CBV-equivalent shape/scale parameter bounds. Pupil amplitude retains signed
-% +/-0.10 because pupil z-diameter is not CBV and biological sign is not fixed.
-% Smoothness/peak constraints are optional numerical sensitivity settings.
-lower=[-.10 1 .05];upper=[.10 20 2];
+% Broad-kernel sensitivity constraint uses gamma SD = sqrt(shape)*scale.
+% It is a numerical smoothness assumption, NOT a physiological estimate.
+if opt.minGammaSD>0,lower=[-.10 2 .12];upper=[.10 12 1.2];else,lower=[-.10 1 .05];upper=[.10 20 2];end
 lb=repmat(lower,1,n);ub=repmat(upper,1,n);
-if opt.minGammaSD>0 || opt.peakEndMargin>0,nonl=@(p)gammaConstraint(p,n,kl,opt);else,nonl=[];end
+if opt.minGammaSD>0,nonl=@(p)gammaConstraint(p,n,kl,opt);else,nonl=[];end
 opts=optimoptions('fmincon','Algorithm','sqp','Display','off','MaxIterations',2000,'MaxFunctionEvaluations',70000);
 candidates=[];values=[];flags=[];
 for j=1:size(seeds,1)
@@ -184,21 +147,21 @@ varn=max(max(peaks,[],1)-min(peaks,[],1));
 end
 
 function p=repair(p,n,kl,opt)
-if opt.minGammaSD<=0 && opt.peakEndMargin<=0,return;end
+if opt.minGammaSD<=0,return;end
 for i=1:n
     id=(i-1)*3+(1:3);s=p(id(2));scale=p(id(3));
-    if opt.minGammaSD>0,scale=max(scale,opt.minGammaSD/sqrt(s));end
-    maxScale=inf;if opt.peakEndMargin>0,maxScale=(kl-opt.peakEndMargin)/max(s-1,eps);end
+    scale=max(scale,opt.minGammaSD/sqrt(s));
+    maxScale=(kl-opt.peakEndMargin)/max(s-1,eps);
     if scale>maxScale
         s=max(2,min(s,1+(kl-opt.peakEndMargin)/scale));
-        scale=max(.05,opt.minGammaSD/sqrt(s));
+        scale=max(.12,opt.minGammaSD/sqrt(s));
     end
     p(id(2:3))=[s scale];
 end
 end
 
 function tf=feasible(p,n,kl,opt)
-if opt.minGammaSD<=0 && opt.peakEndMargin<=0,tf=true;return;end
+if opt.minGammaSD<=0,tf=true;return;end
 [c,~]=gammaConstraint(p,n,kl,opt);tf=all(c<=1e-6);
 end
 
@@ -207,7 +170,7 @@ c=zeros(2*n,1);ceq=[];
 for i=1:n
     shape=p(3*i-1);scale=p(3*i);
     c(2*i-1)=opt.minGammaSD-sqrt(shape)*scale;
-    c(2*i)=-1;if opt.peakEndMargin>0,c(2*i)=(shape-1)*scale-(kl-opt.peakEndMargin);end
+    c(2*i)=(shape-1)*scale-(kl-opt.peakEndMargin);
 end
 end
 

@@ -1,4 +1,4 @@
-function Results = FitCombinedCBVZeroDelay(parentFolder, fitMode, sequentialOrder, kernelLengthSec, sequentialMethod, rebuildDataCache)
+function Results = FitCombinedCBVZeroDelay(parentFolder, fitMode,sequentialOrder, kernelLengthSec, sequentialMethod, rebuildDataCache, outputDir)
 % ZERO-DELAY TEST of the existing composite model. No delay is optimized.
 % NE/ACh ONLY from NEACh; CaMKIIa ONLY from CaMKIIa. CBV/pupil
 % event targets pool trials from both cohorts where available.
@@ -44,7 +44,7 @@ cfg.neachMeansDir = fullfile(cfg.neachFolder,'Summary Figures and Structures');
 cfg.camMeansDir   = fullfile(cfg.camFolder,'CaMKIIa_Analysis','Means');
 % Full CaMKIIa event caches (NOT the Means folder) for trial-level pooling.
 cfg.camFullDataDir = fullfile(cfg.camFolder,'CaMKIIa_Analysis');
-cfg.outputDir = fullfile(parentFolder,'CombinedModel','Results',sprintf('%s_K%d_%s_ZeroDelay',[upper(fitMode(1)) fitMode(2:end)],kernelLengthSec,char(sequentialMethod)));
+cfg.outputDir = outputDir;
 cfg.fs = 30;
 cfg.kernelLengthSec = kernelLengthSec;
 cfg.sequentialMethod = char(sequentialMethod);

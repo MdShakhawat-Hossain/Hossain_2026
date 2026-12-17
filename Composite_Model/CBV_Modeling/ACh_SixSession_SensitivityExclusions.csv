@@ -1,7 +1,0 @@
-Animal,SessionPrefix,ExcludeWholeSession,ApplyToACh,ApplyToNE,ApplyToSessionCBV,Reason,AnalysisType
-NEACh009,NEACh009_231128_11_38_39,YES,YES,YES,YES,Initial flat segment / delayed onset; inspect acquisition start,Sensitivity only; not final QC exclusion
-NEACh011,NEACh011_240102_10_22_45,YES,YES,YES,YES,Large onset shift and initial peaks,Sensitivity only; not final QC exclusion
-NEACh011,NEACh011_240123_11_20_47,YES,YES,YES,YES,Large early transient; highest plot-limit excursion,Sensitivity only; not final QC exclusion
-NEAChChR2002,NEAChChR2002_240212_09_48_39,YES,YES,YES,YES,Large initial negative excursion / recovery,Sensitivity only; not final QC exclusion
-NEACh010,NEACh010_240129_11_44_10,YES,YES,YES,YES,Initial baseline shift,Sensitivity only; not final QC exclusion
-NEAChGi002,NEAChGi002_231006_11_24_16,YES,YES,YES,YES,Elevated excursions on common display scale,Sensitivity only; not final QC exclusion

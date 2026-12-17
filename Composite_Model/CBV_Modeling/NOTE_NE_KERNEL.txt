@@ -1,0 +1,6 @@
+Only MakeFinalCBVFigures.m was modified.
+S2 NE panel restores the original 0-15 s kernel x-axis.
+NE models are labelled in two families: with vs without CaMKIIa.
+Each model retains its original assigned color; all lines remain solid.
+All other figures and model code are unchanged.
+For figures only, set rebuildData=false, runModel=false, makeFigures=true.

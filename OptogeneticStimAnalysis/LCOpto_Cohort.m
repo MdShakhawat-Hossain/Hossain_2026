@@ -6,6 +6,9 @@ function Output = LCOpto_Cohort(action, root)
 %        Output = LCOpto_Cohort('cortex');      % CaMKIIa + QC-stratified CBV
 %        Output = LCOpto_Cohort('stage2');      % mouse-level Stage 2
 %        Output = LCOpto_Cohort('cbvqc');       % technical CBV QC from raw data
+%        Output = LCOpto_Cohort('finalanalysis'); % updated, session-QC-masked cortex
+%        Output = LCOpto_Cohort('eventraster'); % compact all-events CBV/GFP/Pupil maps
+%        Output = LCOpto_Cohort('eventtraces'); % 8 event rows/page, 3 separate signal traces
 %        Output = LCOpto_Cohort('rawreview');   % CONTINUOUS, not event-averaged, QC figures
 %        Output = LCOpto_Cohort('sessionqc');   % 6 priority mice, cross-channel session QC
 %        Output = LCOpto_Cohort('sessionqcall'); % all 15 mice, cross-channel session QC
@@ -20,6 +23,21 @@ controls={'NEACh067','NEACh075','NEACh078','NEACh079'};
 experiments={'NEACh061','NEACh065','NEACh066','NEACh076','NEACh077', ...
  'NEACh080','NEACh081','NEACh083','NEACh084','NEACh091','NEACh092'};
 allIDs=[controls experiments];
+if strcmp(action,'eventtraces')
+ root=lc_findRawRoot(root,allIDs);
+ [root,sourceMAT,~]=lc_findOrMerge(root,allIDs);
+ Output=lc_eventTraceSheets(root,sourceMAT,allIDs,controls);return;
+end
+if strcmp(action,'eventraster')
+ root=lc_findRawRoot(root,allIDs);
+ [root,sourceMAT,~]=lc_findOrMerge(root,allIDs);
+ Output=lc_allEventRasters(root,sourceMAT,allIDs,controls);return;
+end
+if strcmp(action,'finalanalysis')
+ root=lc_findRawRoot(root,allIDs);
+ [root,sourceMAT,~]=lc_findOrMerge(root,allIDs);
+ Output=lc_finalCohort(root,sourceMAT,controls,experiments);return;
+end
 if strcmp(action,'organize')
  Output=lc_organize(root,allIDs);return;
 end
@@ -62,7 +80,7 @@ if strcmp(action,'cbvqc')
  Output=cbvqc_Analyze_LCOpto_CBV_QC(root,allIDs,cfg);return;
 end
 if ~ismember(action,{'pupil','stage2','all','allcore','merge','cortex'})
- error('Action must be run, pupil, cortex, stage2, all, merge, cbvqc, rawreview, sessionqc, sessionqcall, extract, or organize.');
+ error('Action must be eventtraces, eventraster, finalanalysis, run, pupil, cortex, stage2, all, merge, cbvqc, rawreview, sessionqc, sessionqcall, extract, or organize.');
 end
 [root,sourceMAT,mergeInfo]=lc_findOrMerge(root,allIDs);
 if strcmp(action,'merge'),Output=mergeInfo;return;end
@@ -1490,12 +1508,32 @@ for ii=1:numel(ids)
   % Require full main 0-10 analysis window to be sufficiently finite.
   full=t>=0&t<=10;
   goodFull=sum(isfinite(X(:,full)),2)>=ceil(cfg.minFiniteFraction*nnz(full));
-  good=goodBase&goodFull;
-  good(isnan(baseMean))=false;
+  finiteGood=goodBase&goodFull;
+  finiteGood(isnan(baseMean))=false;
+  good=finiteGood;
+  sessionIncluded=true(n,1);sessionDecision=repmat("Retain",n,1);
+  if isfield(cfg,'sessionPolicy') && strcmp(signal,'CBV')
+   [sessionIncluded,sessionDecision]=lc_finalCBVMask(id,a.eventKeys,cfg.sessionPolicy);
+   good=good&sessionIncluded;
+  end
   Audit=[Audit;table(string(id),grp,string(signal),status,n,nnz(good),nnz(label=="Awake"&good),nnz(label=="NREM"&good),included, ...
    'VariableNames',{'Mouse','Group','Signal','TechnicalStatus','NIndexed','NValid','NValidAwake','NValidNREM','PrimaryEligible'})]; %#ok<AGROW>
+  driftSlopes=nan(n,1);driftStim=nan(n,1);
   for k=1:n
    key=sprintf('%s|%.6f',char(string(a.eventKeys(k).fileID)),double(a.eventKeys(k).onset));
+   if good(k)
+    xb=t(b);yb=X(k,b);ok=isfinite(yb);
+    if nnz(ok)>=3
+     xm=mean(xb(ok));ym=mean(yb(ok));
+     denom=sum((xb(ok)-xm).^2);
+     if denom>0
+      driftSlopes(k)=sum((xb(ok)-xm).*(yb(ok)-ym))/denom;
+      ib=t>=0&t<=5;
+      z=centered(k,ib)-driftSlopes(k)*(t(ib)-xm);
+      driftStim(k)=mean(z,'omitnan');
+     end
+    end
+   end
    vals=nan(1,3);
    for wi=1:3
     mask=t>=windows(wi,1)&t<=windows(wi,2);
@@ -1503,8 +1541,8 @@ for ii=1:numel(ids)
      vals(wi)=mean(centered(k,mask),'omitnan');
     end
    end
-   Events=[Events;table(string(id),grp,string(signal),status,string(key),label(k),behavior(k),wocc(k),good(k),vals(1),vals(2),vals(3), ...
-    'VariableNames',{'Mouse','Group','Signal','TechnicalStatus','EventKey','State','Behavior','PrestimWhiskOccupancy','SignalValid','Stim0to5','Post5to10','Full0to10'})]; %#ok<AGROW>
+   Events=[Events;table(string(id),grp,string(signal),status,string(key),label(k),behavior(k),wocc(k),finiteGood(k),sessionIncluded(k),sessionDecision(k),good(k),vals(1),vals(2),vals(3),driftSlopes(k),driftStim(k), ...
+    'VariableNames',{'Mouse','Group','Signal','TechnicalStatus','EventKey','State','Behavior','PrestimWhiskOccupancy','FiniteSignalValid','SessionIncluded','SessionDecision','SignalValid','Stim0to5','Post5to10','Full0to10','PrestimLinearSlopePerSecond','DriftAdjustedStim0to5'})]; %#ok<AGROW>
   end
   for st=1:numel(states)
    cat=states{st};if strcmp(cat,'Awake'),sel=label=="Awake";else,sel=behavior==string(cat);end
@@ -1523,8 +1561,8 @@ for ii=1:numel(ids)
     mask=t>=windows(wi,1)&t<=windows(wi,2);
     if nm>0,v(wi)=mean(mean(centered(sel,mask),2,'omitnan'),'omitnan');end
    end
-   Mouse=[Mouse;table(string(id),grp,string(signal),status,string(cat),nm,v(1),v(2),v(3),minVal,minLatency,maxVal,maxLatency, ...
-    'VariableNames',{'Mouse','Group','Signal','TechnicalStatus','Behavior','NEvents','Stim0to5','Post5to10','Full0to10','MeanTraceMinimum','MinimumLatencySec','MeanTraceMaximum','MaximumLatencySec'})]; %#ok<AGROW>
+   Mouse=[Mouse;table(string(id),grp,string(signal),status,string(cat),nm,v(1),v(2),v(3),minVal,minLatency,maxVal,maxLatency,mean(driftStim(sel),'omitnan'), ...
+    'VariableNames',{'Mouse','Group','Signal','TechnicalStatus','Behavior','NEvents','Stim0to5','Post5to10','Full0to10','MeanTraceMinimum','MinimumLatencySec','MeanTraceMaximum','MaximumLatencySec','DriftAdjustedStim0to5'})]; %#ok<AGROW>
    if nm>=cfg.minEvents
     ok=isfinite(t)&isfinite(m);
     interp=nan(size(cfg.plotTime));
@@ -1537,7 +1575,7 @@ for ii=1:numel(ids)
   end
  end
 end
-Stats=table();comparisons={'Stim0to5','Post5to10','Full0to10','MeanTraceMinimum'};
+Stats=table();comparisons={'Stim0to5','Post5to10','Full0to10','MeanTraceMinimum','DriftAdjustedStim0to5'};
 for si=1:numel(signals)
  for st=1:numel(states)
   for wi=1:numel(comparisons)
@@ -1557,6 +1595,11 @@ for si=1:numel(signals)
     'VariableNames',{'Signal','Behavior','Metric','NExperimental','NControl','ExperimentalMean','ExperimentalCI95Half','ExperimentalVsZeroP','ControlMean','ControlCI95Half','ControlVsZeroP','ExperimentalMinusControl','WelchP'})]; %#ok<AGROW>
   end
  end
+end
+if isfield(cfg,'mCherryIDs')
+ Events.mCherryMarker=ismember(Events.Mouse,string(cfg.mCherryIDs));
+ Mouse.mCherryMarker=ismember(Mouse.Mouse,string(cfg.mCherryIDs));
+ Audit.mCherryMarker=ismember(Audit.Mouse,string(cfg.mCherryIDs));
 end
 writetable(Audit,fullfile(cfg.outputDir,'Cortex_TechnicalAudit.csv'));
 writetable(Events,fullfile(cfg.outputDir,'Cortex_EventAudit.csv'));
@@ -2011,4 +2054,363 @@ plot(ax,xx,yy,'k-','LineWidth',.55);
 if a==b,b=a+1;end
 xlim(ax,[a b]);xlabel(ax,axName,'FontSize',7);
 ylabel(ax,'Stored signal units','FontSize',7);box(ax,'off');set(ax,'FontSize',7);
+end
+
+
+function Output=lc_finalCohort(root,sourceMAT,controls,experiments)
+% Full cohort analysis with event-level CBV QC and linear-drift sensitivity.
+% Read-only for original extraction and raw recordings. Never calls organize.
+base=fullfile(root,'LCOpto_Project','Outputs','FinalCohort');
+if ~isfolder(base),mkdir(base);end
+cfg=struct();cfg.inputMAT=sourceMAT;
+cfg.outputDir=base;
+cfg.controlIDs=controls;cfg.experimentalIDs=experiments;
+cfg.noCortexIDs={'NEACh075'};
+cfg.cbvPrimaryIDs=[controls(~strcmp(controls,'NEACh075')) experiments];
+cfg.cbvReviewIDs={};cfg.cbvExcludeIDs={'NEACh075'};
+cfg.sessionPolicy='Primary';
+cfg.mCherryIDs={'NEACh080','NEACh081','NEACh083','NEACh084'};
+cfg.baseline=[-3 0];cfg.stim=[0 5];
+cfg.minFiniteFraction=.80;cfg.minEvents=3;
+cfg.quietOccupancyMax=.10;cfg.activeOccupancyMin=.30;
+cfg.plotTime=-5:.1:15;
+Output=lc_cortexAnalysis(cfg);
+% Session-level ledger based on actual optogenetic event extraction.
+Ev=readtable(fullfile(base,'Cortex_EventAudit.csv'),'TextType','string');
+Ev=Ev(Ev.Signal=="CBV",:);
+Ev.SessionID=extractBefore(Ev.EventKey,'|');
+[groups,mouseIDs,sessionIDs,decisions,inc]=findgroups(Ev.Mouse,Ev.SessionID,Ev.SessionDecision,Ev.SessionIncluded);
+eventCounts=splitapply(@numel,Ev.EventKey,groups);
+validCounts=splitapply(@sum,double(Ev.SignalValid),groups);
+ledger=table(mouseIDs,sessionIDs,decisions,logical(inc),eventCounts,validCounts, ...
+ 'VariableNames',{'Mouse','SessionID','CBVDecision','IncludeCBV','IndexedEvents','ValidIncludedEvents'});
+% Previously reviewed NEACh078 recording sessions are NOT in the evoked matrix.
+% Record their QC outcomes explicitly without inventing optogenetic events.
+feb={ '260228_12_12_18','260228_13_18_01','260228_14_24_00','260228_15_30_05'};
+mar={ '260303_11_39_31','260303_12_45_05','260303_13_51_08','260303_14_57_09'};
+for k=1:4
+ ledger=[ledger;table("NEACh078",string(feb{k}),"Exclude_Feb28_Noise",false,0,0, ...
+  'VariableNames',ledger.Properties.VariableNames)]; %#ok<AGROW>
+ ledger=[ledger;table("NEACh078",string(mar{k}),"Hold_March03_QC_NoIndexedStim",false,0,0, ...
+  'VariableNames',ledger.Properties.VariableNames)]; %#ok<AGROW>
+end
+ledger=sortrows(ledger,{'Mouse','SessionID'});
+writetable(ledger,fullfile(base,'CBV_SessionInclusionLedger.csv'));
+% Separate mouse-level summaries for readers checking marker subgroup robustness.
+P=Output.Mouse;
+rows=table(); states=["Awake","QuietAwake","ActiveAwake","NREM"];
+for sig=["CaMKIIa","CBV"]
+ for st=states
+  for typ=["AllExperimental","NoMCherryExperimental","Controls"]
+   keep=P.Signal==sig&P.Behavior==st&P.NEvents>=3&isfinite(P.Stim0to5);
+   if typ=="AllExperimental",keep=keep&P.Group=="Experimental";
+   elseif typ=="NoMCherryExperimental",keep=keep&P.Group=="Experimental"&~P.mCherryMarker;
+   else,keep=keep&P.Group=="Control";end
+   v=P.Stim0to5(keep);n=numel(v);
+   mu=NaN;h=NaN;if n>0,mu=mean(v);end
+   if n>=2,h=tinv(.975,n-1)*std(v)/sqrt(n);end
+   rows=[rows;table(sig,st,typ,n,mu,h,'VariableNames', ...
+     {'Signal','Behavior','Subgroup','NMouse','MeanStim0to5','CI95Half'})]; %#ok<AGROW>
+  end
+ end
+end
+writetable(rows,fullfile(base,'MarkerSubgroupDescriptives.csv'));
+% Lock metadata is explicit, not inferred from signal direction.
+notes={
+ 'Cohort: 11 experimental, 4 control; NEACh075 pupil only.'
+ 'CBV: all other mice retained except NEACh078 date-specific CBV session masks.'
+ 'NEACh078 2026-02-28: four CBV sessions excluded due to noise identified by researcher.'
+ 'NEACh078 2026-03-03: four CBV sessions pending QC; NONE contain indexed events in current evoked dataset.'
+ 'NEACh078 2026-03-23: four CBV sessions provisionally retained.'
+ 'CaMKIIa: NEACh078 sessions NOT excluded merely because CBV is noisy.'
+ '080/081/083/084: mCherry marker animals, no DREADD manipulation; retained.'
+ 'Technical QC does not verify LC fiber placement, dye labeling, fluorophore cross-talk, or sync.'
+ 'Response units are saved processed fluorescence, NOT calibrated blood volume.'
+ 'Theoretical 0-5 s stimulation and -3 to 0 s baseline. Welch p values unadjusted exploratory.'
+ 'Drift-adjusted response is a LINEAR extrapolation sensitivity, not proof that baseline drift is absent.'
+ 'Single analysis output; baseline slope-correction sensitivity is a separate metric; source MAT unchanged.'};
+fid=fopen(fullfile(base,'QC_And_Analysis_Decisions.txt'),'w');
+for k=1:numel(notes),fprintf(fid,'%s\n',notes{k});end
+fclose(fid);
+Output.outputFolder=base;
+fprintf('Updated cohort analysis complete: %s\n',base);
+end
+
+function [included,reason]=lc_finalCBVMask(mouse,keys,policy)
+n=numel(keys);included=true(n,1);reason=repmat("Retain",n,1);
+if ~strcmp(mouse,'NEACh078'),return;end
+for k=1:n
+ if ~isfield(keys(k),'fileID'),error('Event key lacks fileID for CBV session mask.');end
+ fileID=char(string(keys(k).fileID));
+ if startsWith(fileID,'260228_')
+  included(k)=false;reason(k)="Exclude_Feb28_Noise";
+ elseif startsWith(fileID,'260303_')
+  if strcmp(policy,'Primary')
+   included(k)=false;reason(k)="Hold_March03_QC";
+  else
+   reason(k)="Sensitivity_March03_Retained";
+  end
+ elseif startsWith(fileID,'260323_')
+  reason(k)="Retain_March23";
+ else
+  error('Unrecognized NEACh078 session %s; review before running inference.',fileID);
+ end
+end
+end
+
+
+
+function Out=lc_eventTraceSheets(root,sourceMAT,ids,controls)
+% Trial-contact sheets: every event is an individual ROW, each signal a COLUMN.
+% No event averages, amplitude sorting, significance gating, or exclusions.
+% Full-resolution saved data are never modified; only display smoothing is applied.
+% Data can be read by matching RowIndex in the CSV with saved EventData keys.
+S=load(sourceMAT,'Results');A=S.Results.animals;
+outdir=fullfile(root,'LCOpto_Project','Outputs','EventTraceSheets');
+if ~isfolder(outdir),mkdir(outdir);end
+perPage=8;
+index=table(); ledger=table();
+for ii=1:numel(ids)
+ id=ids{ii}; a=A.(id); t=double(a.time(:)');n=numel(a.eventKeys);nt=numel(t);
+ if ~isfield(a,'traces') || numel(a.state)~=n
+  warning('Skipping %s: trial matrices / state labels unavailable',id);continue;
+ end
+ cbv=lc_cortexRead(a,'CBV',n,nt);
+ gfp=lc_cortexRead(a,'CaMKIIa',n,nt);
+ pup=lc_cortexRead(a,'Pupil',n,nt);
+ if strcmp(id,'NEACh075'),cbv(:)=NaN;gfp(:)=NaN;end
+ fileid=strings(n,1);onset=nan(n,1);
+ for k=1:n
+  fileid(k)=string(a.eventKeys(k).fileID);
+  onset(k)=double(a.eventKeys(k).onset);
+ end
+ state=string(a.state(:));
+ qc=repmat("Retain",n,1);
+ if strcmp(id,'NEACh078')
+  [~,qc]=lc_finalCBVMask(id,a.eventKeys,'Primary');
+ end
+ if strcmp(id,'NEACh075'),qc(:)="PupilOnly_NoCorticalSignal";end
+ grp="Experimental";if ismember(id,controls),grp="Control";end
+ [~,order]=sortrows(table(fileid,onset),{'fileid','onset'});
+ fileid=fileid(order);onset=onset(order);state=state(order);qc=qc(order);
+ cbv=cbv(order,:);gfp=gfp(order,:);pup=pup(order,:);
+ % Keep all events in audit, including rows without certain channels.
+ led=table(repmat(string(id),n,1),repmat(grp,n,1),(1:n)',fileid,onset,state,qc, ...
+   'VariableNames',{'Mouse','Group','ChronologicalRow','FileID','Onset','State','CBVSessionDecision'});
+ ledger=[ledger;led]; %#ok<AGROW>
+ typeNames={'Awake','NREM','Other'};
+ for kk=1:numel(typeNames)
+  typ=typeNames{kk};
+  if strcmp(typ,'Awake'),which=find(state=="Awake");
+  elseif strcmp(typ,'NREM'),which=find(state=="NREM");
+  else,which=find(state~="Awake" & state~="NREM");end
+  if isempty(which),continue;end
+  for pg=1:ceil(numel(which)/perPage)
+   loc=(pg-1)*perPage+1:min(pg*perPage,numel(which)); rows=which(loc);
+   f=figure('Visible','off','Color','w','Position',[30 30 1600 1750]);
+   tl=tiledlayout(f,perPage,3,'TileSpacing','compact','Padding','compact');
+   labels={'CBV (processed)','CaMKIIa (processed)','Pupil zDiameter'};
+   colors=[.12 .38 .67; .52 .20 .55; .75 .31 .13];
+   for rr=1:perPage
+    for cc=1:3
+     ax=nexttile(tl,(rr-1)*3+cc);
+     if rr>numel(rows),axis(ax,'off');continue;end
+     ix=rows(rr);
+     if cc==1,Y=cbv(ix,:);elseif cc==2,Y=gfp(ix,:);else,Y=pup(ix,:);end
+     if ~any(isfinite(Y))
+      axis(ax,'off');text(ax,.5,.5,'No valid signal','HorizontalAlignment','center');
+     else
+      % Full-resolution trace used for context; robust smoother reveals shape.
+      smoothN=max(1,round(.30/median(diff(t))));
+      ysm=movmean(Y,smoothN,'omitnan');
+      sampleStride=max(1,round(.10/median(diff(t))));
+      keep=1:sampleStride:nt;
+      v=Y(isfinite(Y));
+      if isempty(v),yr=[-1 1];else
+       lo=min(v);hi=max(v);pad=.07*max(hi-lo,eps);
+       yr=[lo-pad,hi+pad];
+       if hi==lo,yr=[lo-1,hi+1];end
+      end
+      hold(ax,'on');
+      patch(ax,[0 5 5 0],[yr(1) yr(1) yr(2) yr(2)], ...
+       [.88 .90 .94],'EdgeColor','none','FaceAlpha',.45);
+      plot(ax,t(keep),Y(keep),'Color',[.76 .76 .76],'LineWidth',.45);
+      plot(ax,t,ysm,'Color',colors(cc,:),'LineWidth',1.15);
+      xline(ax,0,'k:');xline(ax,5,'k:');yline(ax,0,':','Color',[.45 .45 .45]);
+      xlim(ax,[-5 15]);ylim(ax,yr);
+      hold(ax,'off');
+      ax.FontSize=8;ax.Box='off';
+      if rr~=numel(rows),ax.XTickLabel=[];end
+     end
+     if rr==1,title(ax,labels{cc},'FontWeight','bold','Interpreter','none');end
+     if cc==1
+      % Match event row to source filename and original onset in the ledger.
+      [~,shortname]=fileparts(char(fileid(ix)));
+      if numel(shortname)>26,shortname=shortname(end-25:end);end
+      ylabel(ax,sprintf('#%d | %s',ix,shortname),'Interpreter','none','FontSize',8);
+      if qc(ix)~="Retain" && qc(ix)~="Primary"
+       text(ax,.99,.9,char(qc(ix)),'Units','normalized','HorizontalAlignment','right', ...
+        'FontSize',7,'Color',[.60 .20 .15],'Interpreter','none');
+      end
+     end
+     if rr==numel(rows),xlabel(ax,'Time from LED (s)');end
+    end
+   end
+   title(tl,sprintf('%s | %s | %s | events %d–%d / %d | page %d', ...
+    id,char(grp),typ,loc(1),loc(end),numel(which),pg),'Interpreter','none');
+   base=sprintf('%s_%s_Events_Page%03d',id,typ,pg);
+   basepath=fullfile(outdir,base);
+   savefig(f,[basepath '.fig']);
+   try
+    exportgraphics(f,[basepath '.pdf'],'ContentType','vector');
+   catch ME
+    warning('Vector PDF export failed for %s: %s',base,ME.message);
+   end
+   close(f);
+   this=led(rows,:);
+   this.RowOnPage=(1:numel(rows))';
+   writetable(this,[basepath '_Events.csv']);
+   index=[index;table(string(id),string(typ),pg,numel(rows),string([base '.pdf']), ...
+     'VariableNames',{'Mouse','State','Page','Events','PDF'})]; %#ok<AGROW>
+  end
+  fprintf('%s %s: %d events in %d contact pages\n',id,typ,numel(which),ceil(numel(which)/perPage));
+ end
+end
+writetable(index,fullfile(outdir,'EventTraceSheets_Index.csv'));
+writetable(ledger,fullfile(outdir,'EventTraceSheets_AllEvents.csv'));
+Out=struct('folder',outdir,'figureIndex',index,'eventLedger',ledger,'sourceMAT',sourceMAT);
+fprintf('Individual event trace contact sheets saved: %s\n',outdir);
+end
+
+function Out=lc_allEventRasters(root,sourceMAT,ids,controls)
+% Visual review only. Every indexed trial is retained, with explicit event keys.
+% Source Stage-1 trials are already baseline-zeroed (-3 to 0 seconds).
+% Display decimation averages <=0.2 s bins; NEVER changes source matrices.
+S=load(sourceMAT,'Results');A=S.Results.animals;
+outdir=fullfile(root,'LCOpto_Project','Outputs','EventRasters');
+if ~isfolder(outdir),mkdir(outdir);end
+manifest=table(); summary=table();
+for ii=1:numel(ids)
+ id=ids{ii}; a=A.(id); t=double(a.time(:)');
+ n=numel(a.eventKeys);nt=numel(t);
+ if ~isfield(a,'traces') || numel(a.state)~=n
+  error('%s missing trial matrices or has mismatched labels',id);
+ end
+ cbv=lc_cortexRead(a,'CBV',n,nt);
+ gfp=lc_cortexRead(a,'CaMKIIa',n,nt);
+ pupil=lc_cortexRead(a,'Pupil',n,nt);
+ if strcmp(id,'NEACh075'),cbv(:)=NaN;gfp(:)=NaN;end
+ % Preserve the original chronological ordering by fileID and onset.
+ keys=strings(n,1);fileid=strings(n,1);onset=nan(n,1);
+ for k=1:n
+  fileid(k)=string(a.eventKeys(k).fileID);
+  onset(k)=double(a.eventKeys(k).onset);
+  keys(k)=fileid(k)+"|"+compose('%.6f',onset(k));
+ end
+ state=string(a.state(:));
+ qc=repmat("Retain",n,1);
+ if strcmp(id,'NEACh078')
+  [~,qc]=lc_finalCBVMask(id,a.eventKeys,'Primary');
+ end
+ if strcmp(id,'NEACh075'),qc(:)="PupilOnly_NoCorticalSignal";end
+ % Behavior is descriptive and does not filter events.
+ occ=nan(n,1);behavior=state;
+ if isfield(a.traces,'WhiskOccupancy')
+  W=lc_cortexRead(a,'WhiskOccupancy',n,nt);pre=t>=-3&t<0;
+  occ=mean(W(:,pre),2,'omitnan');
+  awake=(state=="Awake");
+  behavior(awake & occ<=.10)="QuietAwake";
+  behavior(awake & occ>=.30)="ActiveAwake";
+  behavior(awake & occ>.10 & occ<.30)="AwakeIntermediate";
+  behavior(awake & ~isfinite(occ))="AwakeWhiskUnavailable";
+ end
+ [~,order]=sortrows(table(fileid,onset),{'fileid','onset'});
+ % The same row order is used for ALL three signals.
+ state=state(order);behavior=behavior(order);occ=occ(order);
+ keys=keys(order);fileid=fileid(order);onset=onset(order);qc=qc(order);
+ cbv=cbv(order,:);gfp=gfp(order,:);pupil=pupil(order,:);
+ grp="Experimental";if ismember(id,controls),grp="Control";end
+ M=table(repmat(string(id),n,1),repmat(grp,n,1),(1:n)',keys,fileid,onset,state,behavior,occ,qc, ...
+   'VariableNames',{'Mouse','Group','RowInMouse','EventKey','FileID','Onset','State','Behavior','PrestimWhiskOccupancy','CBVSessionDecision'});
+ manifest=[manifest;M]; %#ok<AGROW>
+ % Downsample only the display grid; 0.2 seconds per heatmap column.
+ edges=-5:.2:15;centers=(edges(1:end-1)+edges(2:end))/2;
+ data={cbv,gfp,pupil};small=cell(1,3);
+ for sig=1:3
+  small{sig}=nan(n,numel(centers));
+  for jj=1:numel(centers)
+   mask=t>=edges(jj)&t<edges(jj+1);
+   if any(mask),small{sig}(:,jj)=mean(data{sig}(:,mask),2,'omitnan');end
+  end
+ end
+ subsets={"Awake","NREM","Other"};
+ for ss=1:numel(subsets)
+  typ=subsets{ss};
+  if typ=="Awake",sel=(state=="Awake");
+  elseif typ=="NREM",sel=(state=="NREM");
+  else,sel=state~="Awake"&state~="NREM";end
+  rows=find(sel);
+  if isempty(rows),continue;end
+  figureName=sprintf('%s_%s_EventRaster',id,char(typ));
+  f=figure('Visible','off','Color','w','Position',[60 60 1450 750]);
+  tl=tiledlayout(f,1,3,'Padding','compact','TileSpacing','compact');
+  names={'CBV (processed)','CaMKIIa (processed)','Pupil zDiameter'};
+  for sig=1:3
+   ax=nexttile(tl);D=small{sig}(rows,:);
+   if all(~isfinite(D(:)))
+    axis(ax,'off');text(ax,.5,.5,'Signal not available / not valid','HorizontalAlignment','center');
+    title(ax,names{sig});continue;
+   end
+   % One robust symmetric amplitude scale per channel AND mouse, all states.
+   vals=small{sig}(:);vals=abs(vals(isfinite(vals)));
+   vmax=1;if ~isempty(vals),vmax=max(eps,prctile(vals,98));end
+   % Surface with flat patches attempts vector PDF export; .fig is fully editable.
+   % Padding duplicates final cell so every event row and time bin is visible.
+   d2=D;d2(~isfinite(d2))=NaN;
+   zpad=[d2 d2(:,end)];zpad=[zpad;zpad(end,:)];
+   xx=repmat(edges,numel(rows)+1,1);
+   yy=repmat((.5:(numel(rows)+.5))',1,numel(edges));
+   surface(ax,xx,yy,zeros(size(zpad)),zpad,'FaceColor','flat','EdgeColor','none');
+   view(ax,2);set(ax,'YDir','reverse','Color',[.83 .83 .83]);
+   colormap(ax,lc_rasterDivergent(257));clim(ax,[-vmax vmax]);
+   cb=colorbar(ax);cb.Label.String='Saved, baseline-zeroed units';
+   xlim(ax,[-5 15]);ylim(ax,[.5 numel(rows)+.5]);
+   hold(ax,'on');xline(ax,0,'k--','LineWidth',1);
+   xline(ax,5,'k--','LineWidth',1);hold(ax,'off');
+   xlabel(ax,'Time from LED onset (s)');
+   if sig==1,ylabel(ax,'Event row (chronological)');end
+   title(ax,names{sig},'Interpreter','none');
+  end
+  title(tl,sprintf('%s | %s | %s | n=%d events | LED 0-5 s',id,char(grp),char(typ),numel(rows)), ...
+    'Interpreter','none');
+  path=fullfile(outdir,figureName);
+  savefig(f,[path '.fig']);
+  try
+   exportgraphics(f,[path '.pdf'],'ContentType','vector');
+  catch ME
+   warning('Vector PDF export failed for %s: %s',figureName,ME.message);
+  end
+  close(f);
+  rowtab=M(rows,:);rowtab.RowInPanel=(1:height(rowtab))';
+  rowtab=movevars(rowtab,'RowInPanel','After','RowInMouse');
+  writetable(rowtab,[path '_RowKeys.csv']);
+  summary=[summary;table(string(id),string(typ),numel(rows),string([path '.pdf']), ...
+    'VariableNames',{'Mouse','State','Events','PDF'})]; %#ok<AGROW>
+  fprintf('%s | %s | %d event rows\n',id,typ,numel(rows));
+ end
+end
+writetable(manifest,fullfile(outdir,'AllEventRaster_Manifest.csv'));
+writetable(summary,fullfile(outdir,'AllEventRaster_FigureIndex.csv'));
+Out=struct('folder',outdir,'manifest',manifest,'figureIndex',summary,'sourceMAT',sourceMAT);
+fprintf('Event raster figures completed: %s\n',outdir);
+end
+
+function rgb=lc_rasterDivergent(n)
+% Blue = negative, white = zero, red = positive.
+% This is for visual inspection; no statistical thresholds.
+anchors=[.10 .30 .75;1 1 1;.76 .18 .15];
+x=linspace(0,1,n)';
+rgb=[interp1([0 .5 1],anchors(:,1),x), ...
+     interp1([0 .5 1],anchors(:,2),x), ...
+     interp1([0 .5 1],anchors(:,3),x)];
 end
